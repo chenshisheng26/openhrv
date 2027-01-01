@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>H10 · 心率与 HRV 记录</title>
+<style>
+  :root{
+    --bg:#0B0F12; --panel:#12181D; --panel2:#182127; --inset:#0D1317;
+    --border:#2A3942; --border2:#1E2B32;
+    --text:#DCE6EA; --muted:#8A9EA8; --dim:#5B707A; --accent:#3AB8E6;
+    --ch1:#38D68A; --ch2:#3AB8E6; --ch3:#E3B34C; --ch4:#B08CE8;
+    --warn:#E3B34C; --hot:#E88A55; --red:#E85C68;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer;border:0;outline:none}
+  .wrap{max-width:1440px;margin:0 auto;padding:12px 14px 28px}
+
+  /* ---- 仪器顶栏 ---- */
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:9px 12px;background:var(--panel);border:1px solid var(--border);border-top:2px solid var(--ch1);
+    border-radius:2px;margin-bottom:8px}
+  .brand h1{margin:0;font-size:15px;font-weight:700;letter-spacing:1.2px;color:var(--text);display:flex;align-items:center;gap:9px}
+  .brand h1 small{font-size:11px;letter-spacing:.3px;font-weight:500;color:var(--muted)}
+  .mon-logo{display:inline-block;padding:2px 7px;border:1px solid var(--ch1);border-radius:2px;
+    color:var(--ch1);font-family:var(--mono);font-size:11px;letter-spacing:1px;background:#142620}
+  .brand p{margin:3px 0 0;font-size:10px;color:var(--dim);font-family:var(--mono);letter-spacing:.3px}
+  .top-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .mon-clock{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.5px;
+    padding:0 7px;border-right:1px solid var(--border)}
+  .badge{display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border-radius:2px;
+    background:var(--inset);border:1px solid var(--border);font-size:10px;color:var(--muted);font-family:var(--mono)}
+  .dot{width:7px;height:7px;background:var(--dim)}
+  .dot.on{background:var(--ch1)}
+  .dot.rec{background:var(--red);animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .win-select{display:flex;background:var(--inset);border:1px solid var(--border);border-radius:2px;overflow:hidden}
+  .win-select button{padding:6px 9px;background:transparent;color:var(--dim);font-family:var(--mono);font-size:10px;
+    border-right:1px solid var(--border2)}
+  .win-select button:last-child{border-right:0}
+  .win-select button.active{background:#1B3440;color:var(--ch2)}
+  .btn{padding:7px 12px;border-radius:2px;font-size:11px;font-weight:600;transition:.12s}
+  .btn:active{transform:translateY(1px)}
+  .btn-white{background:#D7E4E8;color:#0E1519}
+  .btn-white:hover{background:#EDF4F6}
+  .btn-dark{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+  .btn-dark:hover{background:#202D35}
+  .btn-primary{background:#1D5268;color:#DCEFF5;border:1px solid var(--ch2)}
+  .btn-primary:hover{background:#256980}
+  .btn-danger{background:#2C1A1E;color:#F0A0A8;border:1px solid #633039}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* ---- 工业规格条 ---- */
+  .spec-bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:5px 10px;margin-bottom:8px;background:var(--inset);border:1px solid var(--border2);
+    font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.4px}
+  .spec-bar b{color:var(--muted);font-weight:500}
+  .spec-bar .spec-l{display:flex;gap:14px;flex-wrap:wrap}
+
+  /* ---- 多通道连续波形（左标签 / 中曲线 / 右读数） ---- */
+  .monitor{background:var(--panel);border:1px solid var(--border);border-radius:2px;overflow:hidden;margin-bottom:8px}
+  .mon-bar{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;
+    background:var(--panel2);border-bottom:1px solid var(--border);font-family:var(--mono);font-size:10px;
+    letter-spacing:.6px;color:var(--muted)}
+  .mon-bar span:first-child{color:var(--text)}
+  .mon-bar span:last-child{color:var(--dim);font-size:9px}
+  .channels{display:flex;flex-direction:column}
+  .ch{display:grid;grid-template-columns:150px minmax(0,1fr) 124px;border-bottom:1px solid var(--border2);min-height:92px}
+  .ch:last-child{border-bottom:0}
+  .ch-label{padding:8px 10px;border-right:1px solid var(--border);background:var(--inset);
+    display:flex;flex-direction:column;justify-content:center;border-left:3px solid currentColor}
+  .ch-id{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:1px;
+    display:flex;align-items:center;gap:6px}
+  .ch-led{width:6px;height:6px;background:currentColor;display:inline-block}
+  .ch-led.off{background:var(--dim)}
+  .ch-name{font-size:12px;font-weight:600;color:var(--text);margin-top:3px}
+  .ch-src{font-family:var(--mono);font-size:9px;color:var(--dim);margin-top:4px;letter-spacing:.2px}
+  .ch-plot{position:relative;min-width:0;height:92px}
+  .ch-plot canvas{display:block;width:100%;height:92px;background:var(--inset)}
+  .ch-nosignal{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+    font-family:var(--mono);font-size:10px;letter-spacing:1.5px;color:var(--dim);
+    background:var(--inset);padding:3px 8px;border:1px solid var(--border2);pointer-events:none}
+  .ch-readout{padding:8px 10px;border-left:1px solid var(--border);background:var(--inset);
+    text-align:right;font-family:var(--mono);display:flex;flex-direction:column;justify-content:center}
+  .ch-readout b{display:block;font-size:27px;line-height:1;font-weight:700;color:currentColor}
+  .ch-readout .ch-unit{font-size:9px;color:var(--muted);margin-top:3px;letter-spacing:.8px}
+  .ch-readout .ch-range{font-size:9px;color:var(--dim);margin-top:4px;border-top:1px solid var(--border2);padding-top:3px}
+  .ch-green{color:var(--ch1)} .ch-cyan{color:var(--ch2)} .ch-amber{color:var(--ch3)} .ch-violet{color:var(--ch4)}
+
+  /* ---- 数字读数模块 ---- */
+  .vitals{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:8px}
+  @media(max-width:900px){.vitals{grid-template-columns:repeat(2,1fr)}}
+  .vital{background:var(--panel);border:1px solid var(--border);border-radius:2px;font-family:var(--mono);
+    border-top:2px solid currentColor}
+  .v-label{font-size:9px;letter-spacing:.8px;color:var(--muted);display:flex;justify-content:space-between;
+    padding:6px 9px;background:var(--inset);border-bottom:1px solid var(--border2)}
+  .v-val{padding:8px 9px 2px;display:flex;align-items:baseline;gap:6px}
+  .v-val b{font-size:32px;line-height:1;font-weight:700;color:currentColor}
+  .v-val em{font-size:10px;font-style:normal;color:var(--muted)}
+  .v-sub{padding:0 9px 7px;font-size:9px;color:var(--dim);letter-spacing:.2px}
+  .v-bar{height:3px;background:var(--inset)}
+  .v-bar i{display:block;height:100%;background:currentColor;transition:width .3s}
+  .vital-green{color:var(--ch1)} .vital-cyan{color:var(--ch2)} .vital-amber{color:var(--ch3)}
+  .vital-violet{color:var(--ch4)} .vital-white{color:#C9D8DE}
+
+  .grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.05fr);gap:8px;align-items:start}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:2px;padding:12px}
+  .card h2{margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.5px;
+    display:flex;align-items:center;justify-content:space-between;color:var(--text);
+    border-bottom:1px solid var(--border2);padding-bottom:7px}
+  .card h2 small{font-size:9px;color:var(--dim);font-weight:400;font-family:var(--mono)}
+  canvas{display:block;width:100%}
+  .dial-wrap{position:relative}
+  #dial{height:290px}
+  @media(max-width:480px){#dial{height:260px}}
+  .controls{display:flex;gap:7px;margin-top:10px}
+  .controls .btn{flex:1;text-align:center}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+  @media(max-width:480px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--inset);border:1px solid var(--border2);border-radius:2px;padding:8px 5px;text-align:center}
+  .stat b{display:block;font-size:15px;font-weight:700;font-family:var(--mono);color:var(--text)}
+  .stat span{display:block;margin-top:3px;font-size:9px;color:var(--dim)}
+  .device-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;
+    background:var(--inset);border:1px solid var(--border2);border-radius:2px;margin-top:9px}
+  .device-row .name{font-size:12px;font-weight:600}
+  .device-row .sub{font-size:9px;color:var(--dim);margin-top:3px;font-family:var(--mono)}
+  .hint{font-size:11px;line-height:1.65;color:var(--muted);margin:9px 0 0}
+  .hint.dim{color:var(--dim);font-size:9px;font-family:var(--mono)}
+  .metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .metric{background:var(--inset);border:1px solid var(--border2);border-radius:2px;padding:7px 9px}
+  .metric b{display:block;font-size:13px;font-weight:700;font-family:var(--mono);color:var(--text)}
+  .metric span{font-size:9px;color:var(--dim)}
+  .section-gap{margin-top:12px}
+  .empty{font-size:11px;color:var(--dim);padding:10px 0}
+  .tabs{display:flex;gap:4px;margin-bottom:10px}
+  .tab{flex:1;padding:7px;border-radius:2px;background:var(--inset);border:1px solid var(--border2);
+    color:var(--muted);font-size:11px;font-weight:600}
+  .tab.active{background:#1D5268;color:#E4F3F8;border:1px solid var(--ch2)}
+  .pane{display:none}.pane.active{display:block}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(16px);
+    background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:8px 14px;border-radius:2px;
+    font-size:11px;font-family:var(--mono);opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90vw;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .overlay{position:fixed;inset:0;background:rgba(8,12,15,.94);display:flex;align-items:center;justify-content:center;
+    padding:20px;z-index:50}
+  .overlay.hidden{display:none}
+  .overlay .panel{max-width:460px;width:100%;background:var(--panel);border:1px solid var(--border);
+    border-top:2px solid var(--ch1);border-radius:2px;padding:20px}
+  .overlay h3{margin:0 0 8px;font-size:17px;letter-spacing:.5px;color:var(--ch1);font-family:var(--mono)}
+  .overlay p{font-size:11px;line-height:1.7;color:var(--muted);margin:8px 0}
+  .overlay .btns{display:flex;gap:8px;margin-top:16px}
+  .overlay .btns .btn{flex:1;text-align:center}
+  code{background:var(--inset);padding:1px 4px;border:1px solid var(--border2);color:var(--ch2);font-size:10px}
+  .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:9px;color:var(--dim);margin-top:6px}
+  .legend i{display:inline-block;width:8px;height:8px;margin-right:4px}
+  .disclaimer{margin-top:8px;padding:6px 10px;border:1px solid var(--border2);border-radius:2px;
+    background:var(--inset);font-size:9px;color:var(--dim);font-family:var(--mono);letter-spacing:.3px;
+    display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1><span class="mon-logo">H10</span> PHYSIOLOGICAL SIGNAL ACQUISITION UNIT <small>心率 / RR / HRV 多通道记录仪</small></h1>
+      <p>MODEL H10-BLE · INTERFACE WEB BLUETOOTH GATT 0x180D · HRV ENGINE PYHRV 0.5.0 ALIGNED</p>
+    </div>
+    <div class="top-actions">
+      <span class="mon-clock" id="monClock">--:--:--</span>
+      <span class="badge"><i id="statusDot" class="dot"></i><span id="statusText">待连接</span></span>
+      <div class="win-select" id="winSelect">
+        <button data-win="30" class="active">30s</button>
+        <button data-win="60">60s</button>
+        <button data-win="120">2min</button>
+      </div>
+      <button class="btn btn-dark" id="btnDemo">演示模式</button>
+      <button class="btn btn-dark" id="btnOffline">离线录制</button>
+      <button class="btn btn-danger" id="btnDisconnect" style="display:none">断开</button>
+    </div>
+  </header>
+
+  <div class="spec-bar">
+    <div class="spec-l">
+      <span><b>SOURCE</b> Polar H10 / HRM service</span>
+      <span><b>CHANNELS</b> 04 ACTIVE</span>
+      <span><b>TIMEBASE</b> 80 ms sweep</span>
+      <span><b>ACQ</b> HR + RR real-time</span>
+    </div>
+    <span id="waveInfo">WINDOW 30s · AUTO RANGE · READY</span>
+  </div>
+
+  <!-- 四通道真实数据连续折线 -->
+  <section class="monitor">
+    <div class="mon-bar"><span>TREND RECORDER · 多通道连续趋势（全部来自实时测量与实时计算）</span><span>GRID 1s / 5s · AUTO SCALE</span></div>
+    <div class="channels">
+      <div class="ch ch-green">
+        <div class="ch-label">
+          <span class="ch-id"><i class="ch-led" id="ledHr"></i>CH01 · HR</span>
+          <span class="ch-name">心率</span>
+          <span class="ch-src">heart_rate_measurement</span>
+        </div>
+        <div class="ch-plot"><canvas id="wvHr"></canvas><div class="ch-nosignal" id="nsHr" style="display:none">NO SIGNAL</div></div>
+        <div class="ch-readout"><b id="vHrCh">--</b><span class="ch-unit">bpm</span><span class="ch-range" id="rgHr">RANGE --</span></div>
+      </div>
+      <div class="ch ch-amber">
+        <div class="ch-label">
+          <span class="ch-id"><i class="ch-led" id="ledRr"></i>CH02 · RR</span>
+          <span class="ch-name">RR / NN 间期</span>
+          <span class="ch-src">RR-interval 1/1024 s</span>
+        </div>
+        <div class="ch-plot"><canvas id="wvRr"></canvas><div class="ch-nosignal" id="nsRr" style="display:none">NO SIGNAL</div></div>
+        <div class="ch-readout"><b id="vRrCh">--</b><span class="ch-unit">ms</span><span class="ch-range" id="rgRr">RANGE --</span></div>
+      </div>
+      <div class="ch ch-cyan">
+        <div class="ch-label">
+          <span class="ch-id"><i class="ch-led" id="ledHrv"></i>CH03 · RMSSD</span>
+          <span class="ch-name">滑动 RMSSD</span>
+          <span class="ch-src">window N=30 NN</span>
+        </div>
+        <div class="ch-plot"><canvas id="wvHrv"></canvas><div class="ch-nosignal" id="nsHrv" style="display:none">NO SIGNAL</div></div>
+        <div class="ch-readout"><b id="vHrvCh">--</b><span class="ch-unit">ms</span><span class="ch-range" id="rgHrv">RANGE --</span></div>
+      </div>
+      <div class="ch ch-violet">
+        <div class="ch-label">
+          <span class="ch-id"><i class="ch-led" id="ledSdnn"></i>CH04 · SDNN</span>
+          <span class="ch-name">滑动 SDNN</span>
+          <span class="ch-src">window N=60 NN · ddof=1</span>
+        </div>
+        <div class="ch-plot"><canvas id="wvSdnn"></canvas><div class="ch-nosignal" id="nsSdnn" style="display:none">NO SIGNAL</div></div>
+        <div class="ch-readout"><b id="vSdnnCh">--</b><span class="ch-unit">ms</span><span class="ch-range" id="rgSdnn">RANGE --</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 数字读数模块 -->
+  <section class="vitals">
+    <div class="vital vital-green">
+      <div class="v-label"><span>01 / HR</span><span id="vEcgState">--</span></div>
+      <div class="v-val"><b id="vHr">--</b><em>bpm</em></div>
+      <div class="v-sub" id="vZone">等待传感器</div>
+      <div class="v-bar"><i id="vBarHr" style="width:0%"></i></div>
+    </div>
+    <div class="vital vital-cyan">
+      <div class="v-label"><span>02 / RMSSD</span><span>N=30</span></div>
+      <div class="v-val"><b id="vRmssd">--</b><em>ms</em></div>
+      <div class="v-sub">滑动窗口均方根差</div>
+      <div class="v-bar"><i id="vBarRmssd" style="width:0%"></i></div>
+    </div>
+    <div class="vital vital-violet">
+      <div class="v-label"><span>03 / SDNN</span><span>pyhrv</span></div>
+      <div class="v-val"><b id="vSdnn">--</b><em>ms</em></div>
+      <div class="v-sub" id="vSdnnSub">NN 间期标准差</div>
+      <div class="v-bar"><i id="vBarSdnn" style="width:0%"></i></div>
+    </div>
+    <div class="vital vital-amber">
+      <div class="v-label"><span>04 / NN COUNT</span><span>beats</span></div>
+      <div class="v-val"><b id="vRr">0</b><em>cnt</em></div>
+      <div class="v-sub" id="vMeanNn">平均 NN -- ms</div>
+      <div class="v-bar"><i id="vBarRr" style="width:0%"></i></div>
+    </div>
+    <div class="vital vital-white">
+      <div class="v-label"><span>05 / SYSTEM</span><span id="vBattery">BAT --</span></div>
+      <div class="v-val"><b id="vElapsed">00:00</b></div>
+      <div class="v-sub" id="vMode">待连接 · 无信号</div>
+      <div class="v-bar"><i id="vBarBat" style="width:0%"></i></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <!-- 左：实时仪表盘 -->
+    <div>
+      <div class="card">
+        <h2>实时心率 <small id="zoneLabel" style="color:var(--accent)">--</small></h2>
+        <div class="dial-wrap"><canvas id="dial"></canvas></div>
+        <div class="controls">
+          <button class="btn btn-white" id="btnPrimary">连接设备</button>
+          <button class="btn btn-dark" id="btnSecondary">HRV 详情</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="sHr">--</b><span>当前 BPM</span></div>
+          <div class="stat"><b id="sAvg">--</b><span>平均 BPM</span></div>
+          <div class="stat"><b id="sRmssd">--</b><span>RMSSD ms</span></div>
+          <div class="stat"><b id="sRr">0</b><span>RR 间期</span></div>
+        </div>
+      </div>
+
+      <div class="card section-gap">
+        <h2>设备与蓝牙 <small id="batteryText">电量 --</small></h2>
+        <div class="device-row">
+          <div>
+            <div class="name" id="deviceName">未连接设备</div>
+            <div class="sub" id="deviceSub">支持心率服务 0x180D 的 Polar H10 等设备</div>
+          </div>
+          <button class="btn btn-primary" id="btnConnect">扫描连接</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn btn-dark" id="btnResub" style="display:none;flex:1">重新订阅通知</button>
+        </div>
+        <p class="hint dim" id="diagLine">尚未收到心率通知</p>
+        <p class="hint">需 Chrome / Edge 浏览器，并通过 <code>http://127.0.0.1</code> 或 HTTPS 打开（本目录的「一键启动.bat」已自动配置）。首次连接请在浏览器弹窗中选中 <b>Polar H10 xxxxxx</b> 并勾选「心率」服务权限；若胸带已在 Polar Beat 或其他设备连接，请先断开。胸带必须佩戴且电极湿润才会广播。</p>
+        <p class="hint dim" id="compatNote"></p>
+      </div>
+    </div>
+
+    <!-- 右：HRV 分析 -->
+    <div class="card">
+      <h2>HRV 详细分析 <small id="nnInfo">有效 NN 0 个</small></h2>
+      <div class="tabs">
+        <button class="tab active" data-tab="metrics">指标</button>
+        <button class="tab" data-tab="charts">图表</button>
+        <button class="tab" data-tab="export">导出</button>
+      </div>
+
+      <div class="pane active" id="pane-metrics">
+        <div class="metric-grid" id="gridSummary"></div>
+        <div class="section-gap"><h2>时域指标 <small>Time Domain</small></h2><div class="metric-grid" id="gridTime"></div></div>
+        <div class="section-gap"><h2>几何与非线性 <small>对齐 pyhrv poincare / triangular_index</small></h2><div class="metric-grid" id="gridGeo"></div></div>
+        <div class="section-gap"><h2>频域指标 <small>对齐 pyhrv welch_psd · 4 Hz cubic · Hamming · nfft 4096</small></h2><div class="metric-grid" id="gridFreq"></div></div>
+      </div>
+
+      <div class="pane" id="pane-charts">
+        <h2>NN 间期趋势 <small>剔除伪迹后</small></h2>
+        <canvas id="rrTrend" style="height:150px"></canvas>
+        <div class="section-gap"><h2>Poincaré 散点图 <small>SD1 / SD2</small></h2>
+          <canvas id="poincare" style="height:220px"></canvas>
+          <div class="legend"><span><i style="background:#3AB8E6"></i>NNₙ vs NNₙ₊₁</span><span><i style="background:#38D68A"></i>SD1 / SD2 椭圆</span></div>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-export">
+        <p class="hint">记录过程中实时缓存 HR 与 RR 时间戳；结束记录后自动汇总，可导出 CSV 供 Excel / Kubios 等分析。</p>
+        <div class="controls" style="margin-top:14px">
+          <button class="btn btn-primary" id="btnCsvFull">完整长表</button>
+          <button class="btn btn-dark" id="btnCsvWide">每帧一行</button>
+          <button class="btn btn-dark" id="btnCsvRr">RR 序列</button>
+        </div>
+        <p class="hint dim" style="margin-top:14px">
+          <b>完整长表</b>：每帧 1 条 HR 行（瞬时心率）+ N 条 RR 行（该帧携带的 RR 间期，共享时间戳与心率），成对出现并非重复；contact、note 为空表示设备未上报接触状态或该行无异常。列为 type,timestamp_ms,iso_time,hr_bpm,rr_ms,contact,note（前 6 列兼容 Android 版）。<br>
+          <b>每帧一行（宽表）</b>：timestamp_ms,iso_time,hr_bpm,rr_ms_list,rr_count,contact,note，同一帧的多个 RR 用分号放在一列，时间戳不重复。<br>
+          <b>RR 序列</b>：index,rr_ms，供 Kubios 等 HRV 软件直接使用。<br>
+          iso_time 为本地时间含时区；signal_gap 行标记通知中断空档，不含测量值。Excel 中若 timestamp_ms 显示不全，拉宽该列即可。
+        </p>
+      </div>
+    </div>
+  </div>
+  <div class="disclaimer">
+    <span>STATUS: <b id="sysStatus">STANDBY</b> · ALL TRACES FROM MEASURED HR/RR DATA · NO SYNTHETIC WAVEFORM</span>
+    <span>本工具用于运动训练与 HRV 数据分析，非医疗器械，不用于临床诊断。</span>
+  </div>
+</div>
+
+<div id="overlay" class="overlay hidden">
+  <div class="panel">
+    <h3>连接 Polar H10</h3>
+    <p>点击「连接 Polar H10」调用浏览器蓝牙选择器，选中你的胸带（名称通常以 <b>Polar H10</b> 开头）。手机端请使用 Android Chrome 并开启蓝牙与定位；电脑端需支持 Web Bluetooth 的 Chrome / Edge。</p>
+    <p>没有胸带？点「先体验演示模式」可立即看到实时心率、HRV 指标、图表和 CSV 导出的完整效果。</p>
+    <div class="btns">
+      <button class="btn btn-primary" id="ovConnect">连接 Polar H10</button>
+      <button class="btn btn-dark" id="ovDemo">先体验演示模式</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+  const HR_SERVICE = 'heart_rate', HR_CHAR = 'heart_rate_measurement',
+        BATTERY_SERVICE = 'battery_service', BATTERY_CHAR = 'battery_level';
+  const MAX_HR = 190;
+  const ZONES = [
+    {c:'#38D68A', name:'Very light'}, {c:'#3AB8E6', name:'Light'},
+    {c:'#E3B34C', name:'Moderate'}, {c:'#E88A55', name:'Hard'}, {c:'#E85C68', name:'Max'}
+  ];
+
+  const S = {
+    mode:'idle', hr:null, contact:null, battery:null, deviceName:'', pulse:0,
+    recording:false, paused:false, startTime:0, pausedAt:0, pausedTotal:0,
+    hrSum:0, hrCount:0, rrCount:0, rrAll:[], rrTimesAll:[], recent:[],
+    csvRows:['type,timestamp_ms,iso_time,hr_bpm,rr_ms,contact,note'],
+    device:null, server:null, hrChar:null, demoTimer:null, tickTimer:null,
+    watchdogTimer:null, reconnectTimer:null, frameCount:0, lastFrameAt:0,
+    lastResubAt:0, reconnectAttempts:0, lastGapAt:0, lastContactWarnAt:0,
+    lastHr:null, tab:'metrics',
+    // 监护仪多通道连续波形缓冲
+    winSec:30, chHr:[], chRr:[], chHrv:[], chSdnn:[], rrMonitor:[],
+    lastRrMs:null, firstFrameAt:0
+  };
+
+  const $ = id => document.getElementById(id);
+  const fmt = (v,d=1,s='') => (v==null||!isFinite(v)) ? '--' : v.toFixed(d)+s;
+  const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+  const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
+  const std = a => a.length>1 ? Math.sqrt(a.reduce((s,v)=>s+(v-avg(a))**2,0)/(a.length-1)) : 0;
+
+  let toastTimer;
+  function toast(msg){
+    const t=$('toast'); t.textContent=msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3200);
+  }
+
+  function zoneOf(hr){
+    const p = hr / MAX_HR;
+    const i = p<0.60?0 : p<0.70?1 : p<0.80?2 : p<0.90?3 : 4;
+    return {idx:i+1, ...ZONES[i]};
+  }
+  function durationMs(){
+    if(!S.recording) return 0;
+    const end = S.paused ? S.pausedAt : Date.now();
+    return Math.max(0, end - S.startTime - S.pausedTotal);
+  }
+  function fmtDur(ms){
+    const t=Math.floor(ms/1000), h=Math.floor(t/3600), m=Math.floor(t%3600/60), s=t%60;
+    return h>0 ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`
+               : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+
+  // ---------- HRV 算法（与 Android 版 HrvCalculator 一致） ----------
+    const stdPop = a => a.length ? Math.sqrt(a.reduce((s,v)=>s+(v-avg(a))**2,0)/a.length) : 0;
+
+  function cleanRr(rr, rrTimes){
+    const nn=[], times=[];
+    for(let i=0;i<rr.length;i++){
+      const v=rr[i];
+      if(!Number.isFinite(v)||v<300||v>2000) continue;
+      if(nn.length && Math.abs(v-nn[nn.length-1])>300) continue;
+      nn.push(v); times.push(rrTimes[i]||0);
+    }
+    return {nn, times, rawCount:rr.length};
+  }
+
+  // scipy.interpolate.interp1d(x, y, kind='cubic') == CubicSpline not-a-knot
+  // 消去 M2 / M[n-3] 后化为严格三对角系统 + Thomas 算法（带主元处理首行）
+  function cubicSplineM(x,y){
+    const n=x.length, h=new Float64Array(n-1);
+    for(let i=0;i<n-1;i++) h[i]=x[i+1]-x[i];
+    const b=new Float64Array(n);
+    for(let i=1;i<n-1;i++) b[i]=6*((y[i+1]-y[i])/h[i]-(y[i]-y[i-1])/h[i-1]);
+    const lower=new Float64Array(n), diag=new Float64Array(n), upper=new Float64Array(n), rhs=new Float64Array(n);
+    // 行 0（已代入 not-a-knot 首边界）
+    diag[0]=h[0]-h[1]; upper[0]=2*h[0]+h[1]; rhs[0]=h[0]*b[1]/(h[0]+h[1]);
+    for(let i=1;i<n-1;i++){
+      lower[i]=h[i-1]; diag[i]=2*(h[i-1]+h[i]); upper[i]=h[i]; rhs[i]=b[i];
+    }
+    // 末行（已代入 not-a-knot 末边界）
+    lower[n-1]=2*h[n-2]+h[n-3]; diag[n-1]=h[n-2]-h[n-3];
+    rhs[n-1]=h[n-2]*b[n-2]/(h[n-3]+h[n-2]);
+    // Thomas 前向消元
+    for(let i=1;i<n;i++){
+      const f=lower[i]/diag[i-1];
+      diag[i]-=f*upper[i-1];
+      rhs[i]-=f*rhs[i-1];
+    }
+    const M=new Float64Array(n);
+    M[n-1]=rhs[n-1]/diag[n-1];
+    for(let i=n-2;i>=0;i--) M[i]=(rhs[i]-upper[i]*M[i+1])/diag[i];
+    return {M,h};
+  }
+  function splineEval(x,y,sp,t){
+    const n=x.length, {M,h}=sp;
+    let i=Math.floor((t-x[0])/h[0]);
+    i=clamp(i,0,n-2);
+    while(i<n-2 && t>=x[i+1]) i++;
+    while(i>0 && t<x[i]) i--;
+    const hi=h[i], a=(x[i+1]-t)/hi, b=(t-x[i])/hi;
+    return M[i]*a*a*a*hi*hi/6 + M[i+1]*b*b*b*hi*hi/6 +
+           (y[i]-M[i]*hi*hi/6)*a + (y[i+1]-M[i+1]*hi*hi/6)*b;
+  }
+
+  function fftPairs(re,im,inverse=false){
+    const n=re.length;
+    let j=0;
+    for(let i=1;i<n;i++){
+      let bit=n>>1;
+      while((j&bit)!==0){ j^=bit; bit>>=1; }
+      j^=bit;
+      if(i<j){
+        let t=re[i]; re[i]=re[j]; re[j]=t;
+        t=im[i]; im[i]=im[j]; im[j]=t;
+      }
+    }
+    for(let len=2;len<=n;len<<=1){
+      const ang=(inverse?2:-2)*Math.PI/len, wr0=Math.cos(ang), wi0=Math.sin(ang);
+      for(let i=0;i<n;i+=len){
+        let wr=1,wi=0;
+        for(let k=0;k<len/2;k++){
+          const u=i+k, v=i+k+len/2;
+          const xr=re[v]*wr-im[v]*wi, xi=re[v]*wi+im[v]*wr;
+          re[v]=re[u]-xr; im[v]=im[u]-xi;
+          re[u]+=xr; im[u]+=xi;
+          const nwr=wr*wr0-wi*wi0; wi=wr*wi0+wi*wr0; wr=nwr;
+        }
+      }
+    }
+  }
+
+  // scipy.signal.welch(x, fs=4, window='hamming', nperseg, nfft=4096, scaling='density')
+  function welchDensity(x, fs, nperseg, nfft){
+    const N=x.length;
+    if(nperseg>N) nperseg=N;
+    const w=new Float64Array(nperseg);
+    let wEnergy=0;
+    for(let i=0;i<nperseg;i++){
+      w[i]=0.54-0.46*Math.cos(2*Math.PI*i/nperseg); // scipy get_window('hamming') 默认 periodic
+      wEnergy+=w[i]*w[i];
+    }
+    const scale=1/(fs*wEnergy);
+    const noverlap=Math.floor(nperseg/2), step=nperseg-noverlap;
+    const nseg=1+Math.floor((N-nperseg)/step);
+    const psd=new Float64Array(nfft/2+1);
+    const re=new Float64Array(nfft), im=new Float64Array(nfft);
+    for(let s=0;s<nseg;s++){
+      const start=s*step;
+      let mean=0;
+      for(let i=0;i<nperseg;i++) mean+=x[start+i];
+      mean/=nperseg;
+      re.fill(0); im.fill(0);
+      for(let i=0;i<nperseg;i++){ re[i]=(x[start+i]-mean)*w[i]; }
+      fftPairs(re,im,false);
+      for(let k=0;k<=nfft/2;k++){
+        const factor=(k>0 && k<nfft/2)?2:1; // scipy welch 单边谱除 DC/Nyquist 外 ×2
+        psd[k]+=(re[k]*re[k]+im[k]*im[k])*scale*factor;
+      }
+    }
+    for(let k=0;k<psd.length;k++) psd[k]/=nseg;
+    return psd;
+  }
+
+  function computeHrv(rr, rrTimes){
+    const c=cleanRr(rr,rrTimes), nn=c.nn, n=nn.length;
+    const r={rawCount:c.rawCount, nnCount:n, durationSec:0, meanNn:0, minNn:0, maxNn:0,
+      medianNn:0, sdnn:0, sdann:NaN, sdnnIndex:0, rmssd:0, sdsd:0,
+      sd1:0, sd2:0, sdRatio:0, ellipseArea:0,
+      nn50:0, pnn50:0, nn20:0, pnn20:0, triangularIndex:0, shannonEntropy:0,
+      vlf:null, lf:null, hf:null, totalPower:null, lfNu:null, hfNu:null, lfHf:null,
+      fftWindow:'hamming', fftNfft:4096, fftInterpolation:'cubic', fftFs:4, clean:c};
+    if(!n) return r;
+    const mean=avg(nn), sdnn=std(nn), sorted=[...nn].sort((a,b)=>a-b);
+    const cum=[]; let acc=0; for(const v of nn){ acc+=v; cum.push(acc); }
+    r.durationSec=cum[n-1]/1000;
+    r.meanNn=mean; r.minNn=sorted[0]; r.maxNn=sorted[n-1];
+    r.medianNn=n%2 ? sorted[(n-1)/2] : (sorted[n/2-1]+sorted[n/2])/2;
+    r.sdnn=sdnn;
+    const d=[]; let dsq=0, nn50=0, nn20=0;
+    for(let i=1;i<n;i++){
+      const ad=Math.abs(nn[i]-nn[i-1]); d.push(ad); dsq+=ad*ad;
+      if(ad>50) nn50++; if(ad>20) nn20++;
+    }
+    const nd=d.length, pairs=Math.max(1,nd);
+    r.rmssd=Math.sqrt(dsq/pairs);
+    r.sdsd=std(d);
+    r.nn50=nn50; r.pnn50=nn50/pairs*100;
+    r.nn20=nn20; r.pnn20=nn20/pairs*100;
+    // pyhrv nonlinear.poincare: np.std(ddof=0)
+    const x1=nn.slice(0,-1), x2=nn.slice(1);
+    const sd1=stdPop(x1.map((v,i)=>(v-x2[i])/Math.SQRT2));
+    const sd2=stdPop(x1.map((v,i)=>(v+x2[i])/Math.SQRT2));
+    r.sd1=sd1; r.sd2=sd2; r.sdRatio=sd2/sd1; r.ellipseArea=Math.PI*sd1*sd2;
+    // pyhrv utils.segmentation(full=True, duration=300) 逐行对齐
+    if(cum[n-1]>300000){
+      const D=300000, nSeg=Math.ceil((cum[n-1]+D)/D)-1;
+      const segs=[]; let cindex=0;
+      for(let s=0;s<nSeg;s++){
+        const seg=[]; let sum=0;
+        while(sum<D && cindex<n){
+          seg.push(nn[cindex]); sum+=nn[cindex];
+          if(cindex<n-1) cindex++; else break;
+        }
+        if(sum>D){ seg.pop(); cindex--; }
+        segs.push(seg);
+      }
+      const valid=segs.filter(g=>g.length>0);
+      if(valid.length>1){
+        r.sdann=std(valid.map(avg));
+        r.sdnnIndex=avg(valid.map(std));
+      }
+    }
+    // pyhrv _get_histogram: bins = arange(0, max(nn)+7.8125, 7.8125)
+    const bw=7.8125, bins=Math.floor((r.maxNn+bw)/bw)+1;
+    const hist=new Int32Array(bins);
+    for(const v of nn){ const idx=Math.floor(v/bw); if(idx>=0 && idx<bins) hist[idx]++; }
+    r.triangularIndex=n/Math.max(1,Math.max(...hist));
+    let H=0; for(const cnt of hist) if(cnt>0){ const p=cnt/n; H-=p*Math.log2(p); }
+    r.shannonEntropy=H;
+    // pyhrv welch_psd
+    if(r.durationSec>=120){
+      const t=cum; // ms, starts at nn[0] (t[0]!=0 but interp1d uses raw cumsum)
+      const dt=250, fs=4, nfft=4096;
+      const tEnd=t[n-1];
+      const m=Math.floor((tEnd-t[0])/dt);
+      const tInt=new Float64Array(m), yInt=new Float64Array(m);
+      const sp=cubicSplineM(t,nn);
+      for(let i=0;i<m;i++){ tInt[i]=t[0]+i*dt; yInt[i]=splineEval(t,nn,sp,tInt[i]); }
+      const mn=avg(Array.from(yInt));
+      for(let i=0;i<m;i++) yInt[i]-=mn; // pyhrv detrend=True
+      const nperseg=(t[n-1]<300000)?nfft:300; // pyhrv checks t.max() = cum[-1]
+      const psd=welchDensity(yInt,fs,nperseg,nfft);
+      const df=fs/nfft;
+      const band=(lo,hi)=>{
+        let sum=0;
+        for(let k=0;k<psd.length;k++){
+          const f=k*df;
+          if(f>=lo && f<=hi) sum+=psd[k];
+        }
+        return sum*df;
+      };
+      const vlf=band(0.000,0.04), lf=band(0.04,0.15), hf=band(0.15,0.40);
+      const tot=vlf+lf+hf;
+      r.vlf=vlf; r.lf=lf; r.hf=hf; r.totalPower=tot;
+      r.lfNu=lf+hf>0?100*lf/(lf+hf):0;
+      r.hfNu=lf+hf>0?100*hf/(lf+hf):0;
+      r.lfHf=hf>0?lf/hf:0;
+    }
+    return r;
+  }
+
+  // ---------- 数据接入 ----------
+  function pad(n,w=2){ return String(n).padStart(w,'0'); }
+  function isoTime(ms){
+    const d=new Date(ms), off=-d.getTimezoneOffset(), a=Math.abs(off);
+    const tz=(off>=0?'+':'-')+pad(Math.floor(a/60))+':'+pad(a%60);
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} `+
+           `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(),3)}${tz}`;
+  }
+  function csvLine(type, t, hr, rr, contact, note){
+    return `${type},${t},${isoTime(t)},${hr==null?'':hr},${rr==null?'':rr},`+
+           `${contact==null?'':contact?1:0},${note||''}`;
+  }
+  // 所有通道均来自真实测量值或实时统计量，不合成任何演示波形
+  function rollingRmssd(){
+    const a=S.rrMonitor.slice(-30);
+    if(a.length<2) return null;
+    let s=0;
+    for(let i=1;i<a.length;i++) s+=(a[i]-a[i-1])**2;
+    return Math.sqrt(s/(a.length-1));
+  }
+  function rollingSdnn(){
+    const a=S.rrMonitor.slice(-60);
+    return a.length>2?std(a):null;
+  }
+  function pruneTraces(){
+    const cutoff=Date.now()-135000;
+    for(const k of ['chHr','chRr','chHrv','chSdnn']){
+      const a=S[k];
+      let i=0; while(i<a.length && a[i].t<cutoff) i++;
+      if(i>0) a.splice(0,i);
+    }
+  }
+  function clearTraces(){
+    S.chHr=[]; S.chRr=[]; S.chHrv=[]; S.chSdnn=[]; S.rrMonitor=[]; S.lastRrMs=null; S.firstFrameAt=0;
+  }
+  function pushTraces(hr, rrList, rrTimes, now){
+    S.chHr.push({t:now, v:hr});
+    for(let i=0;i<rrList.length;i++){
+      const rr=rrList[i], end=rrTimes[i];
+      if(!Number.isFinite(rr)||rr<300||rr>2000) continue;
+      S.rrMonitor.push(rr); if(S.rrMonitor.length>600) S.rrMonitor.shift();
+      S.lastRrMs=rr; S.chRr.push({t:end, v:rr});
+    }
+    const rm=rollingRmssd(), sd=rollingSdnn();
+    if(rm!=null) S.chHrv.push({t:now, v:rm});
+    if(sd!=null) S.chSdnn.push({t:now, v:sd});
+    pruneTraces();
+  }
+  function handleSample(hr, rrList, contact, now){
+    now = now || Date.now();
+    S.frameCount++; S.lastFrameAt = now;
+    if(!S.firstFrameAt) S.firstFrameAt=now;
+    const valid = Number.isFinite(hr) && hr > 0;
+    if(!valid){
+      if(S.recording && !S.paused && now - S.lastGapAt > 4000){
+        S.csvRows.push(csvLine('signal_gap', now, null, null, null, 'no_valid_hr'));
+        S.lastGapAt = now;
+      }
+      if(S.mode==='ble' && now - S.lastContactWarnAt > 8000){
+        S.lastContactWarnAt = now;
+        toast('收到无接触/无效心率帧：请确认胸带已佩戴且电极湿润');
+      }
+      S.hr=null; S.lastHr=null;
+      render(); return;
+    }
+    S.lastHr=hr; S.hr=hr; S.contact=contact; S.pulse=1;
+    const rrTimes=[];
+    let t=now;
+    for(let i=rrList.length-1;i>=0;i--){ rrTimes[i]=Math.round(t); t-=rrList[i]; }
+    pushTraces(hr, rrList, rrTimes, now);
+    S.recent.push({t:now, hr, rr:rrList, rrTimes, contact});
+    if(S.recent.length>600) S.recent.shift();
+    if(S.recording && !S.paused){
+      S.hrCount++; S.hrSum+=hr; S.rrCount+=rrList.length;
+      for(let i=0;i<rrList.length;i++){ S.rrAll.push(rrList[i]); S.rrTimesAll.push(rrTimes[i]); }
+      S.csvRows.push(csvLine('HR', now, hr, null, contact, ''));
+      for(let i=0;i<rrList.length;i++){
+        S.csvRows.push(csvLine('RR', rrTimes[i], hr, rrList[i].toFixed(3), contact, ''));
+      }
+    }
+    render();
+  }
+  function parseHrPacket(dv){
+    try{
+      if(!dv || dv.byteLength<2) return;
+      const flags=dv.getUint8(0), hr16=(flags&1)!==0;
+      const hr=hr16?dv.getUint16(1,true):dv.getUint8(1);
+      const supported=(flags&2)!==0, detected=(flags&4)!==0;
+      const contact=supported?detected:null;
+      let off=hr16?3:2;
+      if((flags&8)!==0 && dv.byteLength>=off+2) off+=2; // energy expended
+      const rr=[];
+      if((flags&16)!==0){
+        while(dv.byteLength>=off+2){ rr.push(dv.getUint16(off,true)*1000/1024); off+=2; }
+      }
+      handleSample(hr, rr, contact);
+    }catch(err){
+      toast('心率数据包解析异常：'+(err.message||err));
+    }
+  }
+
+  const CCCD='00002902-0000-1000-8000-00805f9b34fb';
+  const onHrChanged = e => parseHrPacket(e.target.value);
+
+  async function ensureHrSubscription(ch){
+    // 同一 listener 引用可重复调用而不重复注册
+    ch.addEventListener('characteristicvaluechanged', onHrChanged);
+    await ch.startNotifications();
+    // 兜底 1：显式写 CCCD（部分浏览器/固件 startNotifications 后未真正生效）
+    try{
+      const d=await ch.getDescriptor(CCCD);
+      if(d) await d.writeValue(new Uint8Array([0x01,0x00]));
+    }catch(_){}
+    // 兜底 2：主动读一次测量值
+    try{
+      const v=await ch.readValue();
+      if(v && v.byteLength>=2) parseHrPacket(v);
+    }catch(_){}
+  }
+  function startWatchdog(){
+    stopWatchdog();
+    S.watchdogTimer=setInterval(watchdog,1000);
+  }
+  function stopWatchdog(){
+    if(S.watchdogTimer){ clearInterval(S.watchdogTimer); S.watchdogTimer=null; }
+  }
+  async function resubscribeHr(silent=false){
+    const ch=S.hrChar;
+    if(!ch || !S.server || !S.server.connected) return false;
+    try{
+      S.lastResubAt=Date.now();
+      try{ await ch.stopNotifications(); }catch(_){}
+      await ensureHrSubscription(ch);
+      if(!silent) toast('已重新订阅心率通知');
+      return true;
+    }catch(e){
+      if(!silent) toast('重新订阅失败：'+(e.message||e));
+      return false;
+    }
+  }
+  function markGap(now, reason){
+    if(S.recording && !S.paused && now-S.lastGapAt>4000){
+      S.csvRows.push(csvLine('signal_gap', now, null, null, null, reason));
+      S.lastGapAt=now;
+    }
+  }
+  function watchdog(){
+    if(S.mode!=='ble') return;
+    const now=Date.now();
+    if(!S.server || !S.server.connected){ onDisconnected(); return; }
+    const age=S.lastFrameAt ? now-S.lastFrameAt : now-(S.connectedAt||now);
+    if(age>=3500 && now-S.lastResubAt>8000){
+      resubscribeHr(true);
+      markGap(now,'notification_timeout');
+      if(now-S.lastContactWarnAt>12000){
+        S.lastContactWarnAt=now;
+        toast('超过 3 秒未收到通知，已自动重订阅；请确认胸带已佩戴且未被 Polar Beat / 系统蓝牙占用');
+      }
+    }
+    render();
+  }
+  function autoReconnect(){
+    if(!S.recording || !S.device || S.reconnectTimer || S.reconnectAttempts>=6) return;
+    S.reconnectAttempts++;
+    S.reconnectTimer=setTimeout(async()=>{
+      S.reconnectTimer=null;
+      try{
+        if(!S.device.gatt.connected){
+          const srv=await S.device.gatt.connect();
+          S.server=srv;
+          const svc=await srv.getPrimaryService(HR_SERVICE);
+          const ch=await svc.getCharacteristic(HR_CHAR);
+          S.hrChar=ch;
+          await ensureHrSubscription(ch);
+          readBattery();
+          toast('已自动重连 '+S.deviceName);
+        }
+        S.reconnectAttempts=0;
+      }catch(_){ autoReconnect(); }
+    },1800);
+  }
+  async function connectBle(){
+    if(!navigator.bluetooth){
+      toast('当前浏览器不支持 Web Bluetooth，请使用 Chrome / Edge 并通过 http://127.0.0.1 打开');
+      return;
+    }
+    try{
+      toast('正在唤起蓝牙设备选择器…');
+      const device=await navigator.bluetooth.requestDevice({
+        filters:[{services:[HR_SERVICE]}],
+        optionalServices:[BATTERY_SERVICE]
+      });
+      stopDemo(); stopWatchdog();
+      S.device=device;
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+      const server=await device.gatt.connect();
+      S.server=server;
+      const svc=await server.getPrimaryService(HR_SERVICE);
+      const ch=await svc.getCharacteristic(HR_CHAR);
+      S.hrChar=ch;
+      await ensureHrSubscription(ch);
+      // 连接新设备时清零旧会话，避免残留「已暂停」状态串扰
+      S.mode='ble'; S.deviceName=device.name||'Polar H10';
+      S.connectedAt=Date.now(); S.frameCount=0; S.lastFrameAt=0;
+      S.lastResubAt=Date.now(); S.lastGapAt=0; S.reconnectAttempts=0;
+      S.recording=false; S.paused=false; S.hrSum=0; S.hrCount=0; S.rrCount=0;
+      S.rrAll=[]; S.rrTimesAll=[]; S.recent=[]; clearTraces();
+      S.csvRows=['type,timestamp_ms,iso_time,hr_bpm,rr_ms,contact,note'];
+      startWatchdog();
+      readBattery();
+      $('overlay').classList.add('hidden');
+      $('deviceName').textContent=S.deviceName;
+      $('deviceSub').textContent='Web Bluetooth · 实时心率与 RR 通知已开启';
+      $('compatNote').textContent='';
+      toast('已连接 '+S.deviceName+'，等待首帧心率数据…');
+      render();
+    }catch(e){
+      if(e && e.name!=='NotFoundError') toast('连接失败：'+(e.message||e));
+      else toast('已取消设备选择');
+    }
+  }
+  async function readBattery(){
+    try{
+      const svc=await S.server.getPrimaryService(BATTERY_SERVICE);
+      const ch=await svc.getCharacteristic(BATTERY_CHAR);
+      const v=await ch.readValue();
+      S.battery=v.getUint8(0);
+      render();
+    }catch(_){ S.battery=null; }
+  }
+  function onDisconnected(){
+    stopWatchdog();
+    S.hr=null; S.battery=null;
+    $('deviceSub').textContent='连接已断开'+(S.recording?'，正在自动重连…':'，可重新扫描连接');
+    toast('设备已断开');
+    if(S.recording) autoReconnect();
+    render();
+  }
+  function disconnect(){
+    stopDemo(); stopWatchdog();
+    if(S.reconnectTimer){ clearTimeout(S.reconnectTimer); S.reconnectTimer=null; }
+    try{ if(S.hrChar) S.hrChar.stopNotifications(); }catch(_){}
+    try{ if(S.server && S.server.connected) S.server.disconnect(); }catch(_){}
+    S.mode='idle'; S.hr=null; S.contact=null; S.battery=null; S.deviceName=''; clearTraces();
+    $('deviceName').textContent='未连接设备';
+    $('deviceSub').textContent='支持心率服务 0x180D 的 Polar H10 等设备';
+    toast('已断开连接');
+    render();
+  }
+
+  // ---------- 演示模式 ----------
+  function startDemo(){
+    if(S.demoTimer) return;
+    stopDemo(); stopWatchdog();
+    S.mode='demo'; S.deviceName='演示模式（模拟 Polar H10）';
+    $('overlay').classList.add('hidden');
+    $('deviceName').textContent=S.deviceName;
+    $('deviceSub').textContent='合成心率与 RR 数据 · 无需硬件即可体验全部功能';
+    let t=0, base=74;
+    const emit=()=>{
+      t+=0.85;
+      base=74+7*Math.sin(t/12)+3*Math.sin(t/3.1);
+      const rrMs=60000/base*(1+0.035*Math.sin(t/4)+ (Math.random()-0.5)*0.03);
+      const hr=Math.round(60000/rrMs);
+      handleSample(hr,[rrMs],true);
+    };
+    emit();
+    S.demoTimer=setInterval(emit,850);
+    toast('已进入演示模式，可体验记录、HRV 与 CSV 导出');
+    render();
+  }
+  function stopDemo(){ if(S.demoTimer){ clearInterval(S.demoTimer); S.demoTimer=null; } }
+
+  // ---------- 记录控制 ----------
+  function startRecording(){
+    if(!S.recording){
+      S.csvRows=['type,timestamp_ms,iso_time,hr_bpm,rr_ms,contact,note'];
+      S.hrSum=0; S.hrCount=0; S.rrCount=0; S.rrAll=[]; S.rrTimesAll=[];
+      S.lastGapAt=0;
+      S.startTime=Date.now(); S.pausedAt=0; S.pausedTotal=0;
+      S.recording=true; S.paused=false;
+      toast('开始连续记录，CSV 实时缓存中');
+    }else if(S.paused){
+      S.pausedTotal+=Date.now()-S.pausedAt; S.paused=false;
+      toast('已继续记录');
+    }else{
+      pauseRecording(); return;
+    }
+    render();
+  }
+  function pauseRecording(){
+    if(!S.recording||S.paused) return;
+    S.paused=true; S.pausedAt=Date.now();
+    toast('已暂停记录'); render();
+  }
+  function finishRecording(){
+    if(!S.recording) return;
+    if(S.paused){ S.pausedTotal+=Date.now()-S.pausedAt; S.paused=false; }
+    S.recording=false;
+    toast('记录已结束，可在「导出」页下载 CSV');
+    render();
+  }
+
+  function download(name, content){
+    const blob=new Blob(['\uFEFF'+content],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  }
+  function buildWideCsv(){
+    const out=['timestamp_ms,iso_time,hr_bpm,rr_ms_list,rr_count,contact,note'];
+    let cur=null;
+    const flush=()=>{
+      if(!cur) return;
+      out.push(`${cur.ts},${cur.iso},${cur.hr},${cur.rrs.join(';')},${cur.rrs.length},${cur.contact},${cur.note}`);
+      cur=null;
+    };
+    for(let i=1;i<S.csvRows.length;i++){
+      const p=S.csvRows[i].split(',');
+      if(p[0]==='HR'){
+        flush();
+        cur={ts:p[1], iso:p[2], hr:p[3], rrs:[], contact:p[5]||'', note:p[6]||''};
+      }else if(p[0]==='RR' && cur){
+        if(p[4]) cur.rrs.push(p[4]);
+        if(!cur.contact && p[5]) cur.contact=p[5];
+      }else if(p[0]==='signal_gap'){
+        flush();
+        out.push(`${p[1]},${p[2]},,,0,${p[5]||''},${p[6]||'signal_gap'}`);
+      }
+    }
+    flush();
+    return out.join('\n');
+  }
+  function stamp(){ return new Date().toISOString().replace(/[-:]/g,'').slice(0,15).replace('T','_'); }
+
+  // ---------- 绘图 ----------
+  function setupCanvas(id){
+    const cv=$(id), dpr=window.devicePixelRatio||1;
+    const rect=cv.getBoundingClientRect();
+    const w=Math.max(1,rect.width), h=Math.max(1,rect.height);
+    if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+      cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+    }
+    const ctx=cv.getContext('2d');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    return {ctx,w,h};
+  }
+  // ---------- 工业记录仪多通道连续趋势 ----------
+  const MON_CH = [
+    {id:'wvHr', key:'chHr', color:'#38D68A', grid:'rgba(56,214,138,.045)', major:'rgba(56,214,138,.13)',
+     defLo:40, defHi:180, minSpan:36, tick:10, unit:'bpm', rangeId:'rgHr', ns:'nsHr', led:'ledHr',
+     readout:'vHrCh', value:()=>S.lastHr, digits:0},
+    {id:'wvRr', key:'chRr', color:'#E3B34C', grid:'rgba(227,179,76,.045)', major:'rgba(227,179,76,.13)',
+     defLo:300, defHi:1000, minSpan:100, tick:50, unit:'ms', rangeId:'rgRr', ns:'nsRr', led:'ledRr',
+     readout:'vRrCh', value:()=>S.lastRrMs, digits:0},
+    {id:'wvHrv', key:'chHrv', color:'#3AB8E6', grid:'rgba(58,184,230,.045)', major:'rgba(58,184,230,.13)',
+     defLo:0, defHi:80, minSpan:24, tick:10, unit:'ms', rangeId:'rgHrv', ns:'nsHrv', led:'ledHrv',
+     readout:'vHrvCh', value:rollingRmssd, digits:1},
+    {id:'wvSdnn', key:'chSdnn', color:'#B08CE8', grid:'rgba(176,140,232,.045)', major:'rgba(176,140,232,.13)',
+     defLo:0, defHi:80, minSpan:24, tick:10, unit:'ms', rangeId:'rgSdnn', ns:'nsSdnn', led:'ledSdnn',
+     readout:'vSdnnCh', value:rollingSdnn, digits:1}
+  ];
+  function drawTrace(ch, stale){
+    const {ctx,w,h}=setupCanvas(ch.id);
+    const padL=42, padR=6, padT=7, padB=15;
+    const plotW=Math.max(10,w-padL-padR), plotH=Math.max(10,h-padT-padB);
+    const winMs=S.winSec*1000, now=Date.now(), tLeft=now-winMs;
+    const series=S[ch.key];
+    ctx.fillStyle='#0D1317'; ctx.fillRect(0,0,w,h);
+    // 自适应纵轴量程
+    let lo=ch.defLo, hi=ch.defHi, mn=Infinity, mx=-Infinity;
+    for(let i=series.length-1;i>=0;i--){
+      const p=series[i];
+      if(p.t<tLeft) break;
+      if(p.t<=now){ mn=Math.min(mn,p.v); mx=Math.max(mx,p.v); }
+    }
+    if(Number.isFinite(mn)){
+      const padV=Math.max(ch.tick,(mx-mn)*0.2);
+      lo=mn-padV; hi=mx+padV;
+      if(hi-lo<ch.minSpan){ const mid=(lo+hi)/2; lo=mid-ch.minSpan/2; hi=mid+ch.minSpan/2; }
+    }
+    lo=Math.floor(lo/ch.tick)*ch.tick; hi=Math.ceil(hi/ch.tick)*ch.tick;
+    if(hi-lo<ch.tick) hi=lo+ch.tick;
+    const yOf=v=>padT+plotH*(1-clamp((v-lo)/(hi-lo),0,1));
+    // 工业网格：主刻度对齐当前时刻滚动，底部标时间轴
+    const stepT=S.winSec<=30?5000:S.winSec<=60?10000:20000, minor=stepT/5;
+    const firstT=now-Math.floor(winMs/minor)*minor;
+    ctx.font='9px Consolas,monospace'; ctx.textBaseline='middle'; ctx.textAlign='center';
+    for(let t=firstT;t<=now;t+=minor){
+      const x=padL+(t-tLeft)/winMs*plotW;
+      const isMajor=Math.abs(Math.round(t/stepT)*stepT-t)<1;
+      ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,padT+plotH);
+      ctx.strokeStyle=isMajor?ch.major:ch.grid; ctx.lineWidth=1; ctx.stroke();
+      if(isMajor && x>=padL){
+        const sec=Math.round((now-t)/1000);
+        ctx.fillStyle='#8A9EA8'; ctx.textAlign=sec===0?'right':'center';
+        ctx.fillText(sec===0?'NOW':`-${sec}s`,Math.min(padL+plotW-2,x),h-7);
+      }
+    }
+    ctx.textAlign='right';
+    for(let i=0;i<=4;i++){
+      const y=padT+plotH*i/4, val=hi-(hi-lo)*i/4;
+      ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(padL+plotW,y);
+      ctx.strokeStyle=i===0||i===4?ch.major:ch.grid; ctx.lineWidth=1; ctx.stroke();
+      ctx.fillStyle='#8A9EA8'; ctx.fillText(val.toFixed(0),padL-5,y);
+    }
+    // 连续折线（工业风：清晰实线，无发光）
+    ctx.save();
+    ctx.beginPath(); ctx.rect(padL,padT,plotW,plotH); ctx.clip();
+    ctx.strokeStyle=ch.color; ctx.lineWidth=1.7; ctx.lineJoin='miter'; ctx.lineCap='butt';
+    ctx.beginPath(); let started=false, lastX=null, lastY=null;
+    for(let i=0;i<series.length;i++){
+      const p=series[i];
+      if(p.t<tLeft) continue;
+      if(p.t>now) break;
+      const x=padL+(p.t-tLeft)/winMs*plotW, y=yOf(p.v);
+      if(started) ctx.lineTo(x,y); else { ctx.moveTo(x,y); started=true; }
+      lastX=x; lastY=y;
+    }
+    ctx.stroke();
+    if(lastX!=null){ ctx.fillStyle=ch.color; ctx.fillRect(lastX-2,lastY-2,4,4); }
+    ctx.restore();
+    // 扫描前沿
+    ctx.beginPath(); ctx.moveTo(padL+plotW,padT); ctx.lineTo(padL+plotW,padT+plotH);
+    ctx.strokeStyle=ch.major; ctx.lineWidth=1; ctx.stroke();
+    // 通道读数与状态
+    const v=ch.value();
+    $(ch.readout).textContent=stale?'--':fmt(v,ch.digits);
+    const rg=$(ch.rangeId);
+    if(rg) rg.textContent=Number.isFinite(mn)
+      ? `MIN ${mn.toFixed(0)} / MAX ${mx.toFixed(0)}`
+      : `RANGE ${lo.toFixed(0)}–${hi.toFixed(0)}`;
+    const ns=$(ch.ns);
+    if(ns) ns.style.display=stale?'block':'none';
+    const led=$(ch.led);
+    if(led) led.className='ch-led'+(stale?' off':'');
+  }
+  function drawMonitor(){
+    const stale=!S.lastFrameAt || Date.now()-S.lastFrameAt>3500;
+    for(const ch of MON_CH) drawTrace(ch,stale);
+    const now=new Date();
+    $('monClock').textContent=now.toTimeString().slice(0,8);
+    $('waveInfo').textContent=`WINDOW ${S.winSec}s · AUTO RANGE · ${now.toLocaleDateString('zh-CN')}`;
+    $('sysStatus').textContent=S.mode==='import'?('IMPORTED / '+S.offlineId):
+      S.recording&&!S.paused?'RECORDING':S.recording?'PAUSED':
+      !stale?(S.mode==='ble'?'LIVE / BLE':'LIVE / DEMO'):'STANDBY / NO SIGNAL';
+  }
+  function drawDial(){
+    const {ctx,w,h}=setupCanvas('dial');
+    const cx=w/2, radius=Math.min(w*0.34,h*0.34), cy=radius+48, stroke=14;
+    const hr=S.lastHr, zone=hr?zoneOf(hr):ZONES[0], accent=zone.c;
+    // base ring（工业刻度环，无辉光）
+    ctx.beginPath(); ctx.arc(cx,cy,radius,0,Math.PI*2);
+    ctx.strokeStyle='#1A262C'; ctx.lineWidth=stroke; ctx.stroke();
+    // progress
+    if(hr){
+      const p=clamp(hr/MAX_HR,0,1);
+      ctx.beginPath(); ctx.arc(cx,cy,radius,Math.PI*0.75,Math.PI*0.75+Math.PI*1.5*p);
+      ctx.strokeStyle=accent; ctx.lineWidth=stroke; ctx.lineCap='butt'; ctx.stroke();
+    }
+    // ticks
+    for(let i=0;i<=36;i++){
+      const a=Math.PI*0.75+Math.PI*1.5*i/36;
+      const r1=radius-stroke/2-8, r2=r1-(i%6===0?9:4);
+      ctx.beginPath();
+      ctx.moveTo(cx+r1*Math.cos(a),cy+r1*Math.sin(a));
+      ctx.lineTo(cx+r2*Math.cos(a),cy+r2*Math.sin(a));
+      ctx.strokeStyle=i%6===0?'#4A6771':'#24353D'; ctx.lineWidth=1; ctx.stroke();
+    }
+    // center
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='700 68px Consolas,monospace';
+    ctx.fillStyle=hr?accent:'#5B707A';
+    ctx.fillText(hr==null?'--':String(hr),cx,cy-8);
+    ctx.fillStyle=accent; ctx.font='600 12px -apple-system,Segoe UI,sans-serif';
+    ctx.fillText(hr?`bpm · ${zone.name}`:'等待心率数据',cx,cy+radius*0.44);
+    ctx.fillStyle='#8A9EA8'; ctx.font='12px Consolas,monospace';
+    ctx.fillText(fmtDur(durationMs()),cx,cy+radius+28);
+    const sy=cy+radius+62, col=w/3;
+    const stat=(x,label,val)=>{
+      ctx.fillStyle='#DCE6EA'; ctx.font='700 18px Consolas,monospace';
+      ctx.fillText(val,x,sy);
+      ctx.fillStyle='#5B707A'; ctx.font='11px -apple-system,Segoe UI,sans-serif';
+      ctx.fillText(label,x,sy+18);
+    };
+    stat(col*0.5,'平均心率',fmt(S.hrCount?S.hrSum/S.hrCount:null,0));
+    stat(col*1.5,'RMSSD',fmt((S.hrvCache||computeHrv(S.rrAll,S.rrTimesAll)).rmssd,1)+' ms');
+    stat(col*2.5,'RR 间期',String(S.rrCount));
+    // mini trend
+    const samples=S.recent.slice(-120).map(x=>x.hr);
+    if(samples.length>1){
+      const top=h-112, bottom=h-24, left=20, right=w-20;
+      const lo=Math.min(...samples)-6, hi=Math.max(...samples)+6;
+      ctx.beginPath();
+      samples.forEach((v,i)=>{
+        const x=left+(right-left)*i/(samples.length-1);
+        const y=bottom-(bottom-top)*(v-lo)/Math.max(1,hi-lo);
+        i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      });
+      ctx.strokeStyle='#38D68A'; ctx.lineWidth=1.8; ctx.lineJoin='miter'; ctx.stroke();
+      ctx.fillStyle='#5B707A'; ctx.font='10px -apple-system,Segoe UI,sans-serif';
+      ctx.textAlign='left'; ctx.fillText('实时心率趋势',left,top-6);
+    }
+  }
+  function drawRrTrend(nn){
+    const {ctx,w,h}=setupCanvas('rrTrend');
+    const left=38,right=w-10,top=12,bottom=h-22;
+    if(nn.length<2){
+      ctx.fillStyle='#5B707A'; ctx.textAlign='center'; ctx.font='12px sans-serif';
+      ctx.fillText('暂无有效 NN 间期',w/2,h/2); return;
+    }
+    const lo=Math.max(200,Math.min(...nn)-20), hi=Math.max(lo+40,Math.max(...nn)+20);
+    ctx.font='11px Consolas,monospace'; ctx.textAlign='right';
+    for(let i=0;i<=3;i++){
+      const v=lo+(hi-lo)*i/3, y=bottom-(bottom-top)*i/3;
+      ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(right,y);
+      ctx.strokeStyle='#22333B'; ctx.lineWidth=1; ctx.stroke();
+      ctx.fillStyle='#5B707A'; ctx.fillText(v.toFixed(0),left-5,y+4);
+    }
+    ctx.textAlign='center'; ctx.fillText('NN 序号 →',(left+right)/2,h-4);
+    const step=Math.max(1,Math.floor(nn.length/600));
+    ctx.beginPath(); let first=true;
+    for(let i=0;i<nn.length;i+=step){
+      const x=left+(right-left)*i/(nn.length-1);
+      const y=bottom-(bottom-top)*(nn[i]-lo)/(hi-lo);
+      first?(ctx.moveTo(x,y),first=false):ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle='#E3B34C'; ctx.lineWidth=1.7; ctx.stroke();
+  }
+  function drawPoincare(nn, sd1, sd2){
+    const {ctx,w,h}=setupCanvas('poincare');
+    if(nn.length<3){
+      ctx.fillStyle='#5B707A'; ctx.textAlign='center'; ctx.font='12px sans-serif';
+      ctx.fillText('需要至少 3 个有效 NN 间期',w/2,h/2); return;
+    }
+    const mean=avg(nn);
+    const span=Math.max(80,Math.abs(sd2)*3.2,(Math.max(...nn)-Math.min(...nn))*0.65);
+    const cx=w/2, cy=h/2, side=Math.min(w-46,h-30), scale=side/(2*span);
+    ctx.strokeStyle='#22333B'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(cx-side/2,cy); ctx.lineTo(cx+side/2,cy);
+    ctx.moveTo(cx,cy-side/2); ctx.lineTo(cx,cy+side/2);
+    ctx.moveTo(cx-side/2,cy-side/2); ctx.lineTo(cx+side/2,cy+side/2); ctx.stroke();
+    const a=sd2*scale, b=sd1*scale;
+    if(a>1&&b>1){
+      ctx.save(); ctx.translate(cx,cy); ctx.rotate(Math.PI/4);
+      ctx.beginPath(); ctx.ellipse(0,0,a,b,0,0,Math.PI*2);
+      ctx.strokeStyle='#38D68A'; ctx.lineWidth=1.8; ctx.stroke(); ctx.restore();
+    }
+    ctx.fillStyle='#3AB8E6';
+    for(let i=0;i<nn.length-1;i++){
+      const x=cx+(nn[i]-mean)*scale, y=cy-(nn[i+1]-mean)*scale;
+      if(x>=0&&x<=w&&y>=0&&y<=h){ ctx.beginPath(); ctx.arc(x,y,2.2,0,Math.PI*2); ctx.fill(); }
+    }
+    ctx.fillStyle='#5B707A'; ctx.font='11px sans-serif'; ctx.textAlign='center';
+    ctx.fillText('NNₙ (ms)',cx,h-4);
+    ctx.fillText(`SD1 ${sd1.toFixed(1)} / SD2 ${sd2.toFixed(1)} ms`,cx,14);
+  }
+
+  // ---------- 渲染 ----------
+  function gridHTML(items){
+    return items.map(([label,value])=>`<div class="metric"><b>${value}</b><span>${label}</span></div>`).join('');
+  }
+  function render(){
+    S.pulse=Math.max(0,S.pulse-0.12);
+    const r=S.hrvCache=computeHrv(S.rrAll,S.rrTimesAll);
+    const zone=S.lastHr?zoneOf(S.lastHr):null;
+    $('zoneLabel').textContent=zone?`BPM · ${zone.name}`:'--';
+    $('zoneLabel').style.color=zone?zone.c:'var(--accent)';
+    $('sHr').textContent=S.lastHr==null?'--':String(S.lastHr);
+    $('sAvg').textContent=fmt(S.hrCount?S.hrSum/S.hrCount:null,0);
+    $('sRmssd').textContent=fmt(r.rmssd,1);
+    $('sRr').textContent=String(S.rrCount);
+    $('batteryText').textContent='电量 '+(S.battery==null?'--':S.battery+'%');
+    $('nnInfo').textContent=`有效 NN ${r.nnCount} 个 · 约 ${r.durationSec.toFixed(1)} 秒`;
+
+    // 监护仪大号生命体征数字
+    const stale=!S.lastFrameAt || Date.now()-S.lastFrameAt>3500;
+    const rmLive=rollingRmssd();
+    const sdnnLive=S.rrAll.length>2?r.sdnn:std(S.rrMonitor);
+    $('vHr').textContent=stale?'--':fmt(S.lastHr,0);
+    $('vRmssd').textContent=fmt(rmLive,1);
+    $('vSdnn').textContent=fmt(sdnnLive,1);
+    $('vSdnnSub').textContent=S.rrAll.length>2?'全程 NN 标准差 · pyhrv':'滑动窗口 N=60 NN';
+    $('vRr').textContent=String(S.rrMonitor.length);
+    $('vBarHr').style.width=clamp((S.lastHr||0)/190*100,0,100)+'%';
+    $('vBarRmssd').style.width=clamp((rmLive||0)/100*100,0,100)+'%';
+    $('vBarSdnn').style.width=clamp((sdnnLive||0)/100*100,0,100)+'%';
+    $('vBarRr').style.width=clamp(S.rrMonitor.length/300*100,0,100)+'%';
+    $('vBarBat').style.width=(S.battery==null?0:S.battery)+'%';
+    $('vBattery').textContent='BAT '+(S.battery==null?'--':S.battery+'%');
+    $('vElapsed').textContent=fmtDur(S.firstFrameAt?Date.now()-S.firstFrameAt:durationMs());
+    $('vZone').textContent=zone?`BPM · ${zone.name}`:'等待传感器';
+    $('vEcgState').textContent=S.contact==true?'CONTACT OK':S.contact===false?'NO CONTACT':'SENSOR';
+    $('vMeanNn').textContent='平均 NN '+fmt(S.rrMonitor.length?avg(S.rrMonitor):r.meanNn,0)+' ms';
+    $('vMode').textContent = S.mode==='import' ? 'IMPORT · '+S.offlineId
+      : S.recording&&!S.paused ? 'REC · CSV 缓存'
+      : S.recording ? 'PAUSED' : stale ? '待连接 · 无信号'
+      : S.mode==='ble' ? 'BLE · 实时同步' : 'DEMO · 模拟信号';
+
+    const connected=S.mode==='ble'&&!!S.server&&S.server.connected;
+    $('statusDot').className='dot'+(S.recording&&!S.paused?' rec':connected||S.mode==='demo'?' on':'');
+    $('statusText').textContent = S.mode==='import' ? `离线导入 · ${S.rrAll.length} 个 RR`
+      : S.recording&&!S.paused ? `记录中 · ${fmtDur(durationMs())} · CSV 缓存`
+      : S.recording ? `已暂停 · RR ${S.rrCount} 个`
+      : connected ? `已连接 · 电量 ${S.battery==null?'--':S.battery}%`
+      : S.mode==='demo' ? `演示模式 · ${fmtDur(durationMs())}` : '待连接';
+    $('btnDisconnect').style.display=(connected||S.mode==='demo')?'inline-block':'none';
+    $('btnPrimary').textContent = !connected&&S.mode!=='demo' ? '连接设备'
+      : !S.recording ? '开始记录' : S.paused ? '继续' : '暂停';
+    $('btnSecondary').textContent = S.recording?'结束并保存':'切换视图';
+
+    const c=S.cleanRrCache=r.clean;
+    $('gridSummary').innerHTML=gridHTML([
+      ['平均心率',fmt(S.hrCount?S.hrSum/S.hrCount:null,1)+' BPM'],
+      ['平均 NN',fmt(r.meanNn,1)+' ms'],
+      ['最短 / 最长 NN',`${fmt(r.minNn,0)} / ${fmt(r.maxNn,0)} ms`],
+      ['中位数 NN',fmt(r.medianNn,1)+' ms']
+    ]);
+    $('gridTime').innerHTML=gridHTML([
+      ['SDNN',fmt(r.sdnn,2)+' ms'], ['RMSSD',fmt(r.rmssd,2)+' ms'],
+      ['SDANN (5min)',fmt(r.sdann,2)+' ms'], ['SDNN Index (5min)',fmt(r.sdnnIndex,2)+' ms'],
+      ['SDSD',fmt(r.sdsd,2)+' ms'], ['SD1 (Poincaré)',fmt(r.sd1,2)+' ms'],
+      ['SD2 (Poincaré)',fmt(r.sd2,2)+' ms'], ['SD2 / SD1 (pyhrv)',fmt(r.sdRatio,3)],
+      ['NN50',String(r.nn50)], ['pNN50',fmt(r.pnn50,2)+' %'],
+      ['NN20',String(r.nn20)], ['pNN20',fmt(r.pnn20,2)+' %']
+    ]);
+    $('gridGeo').innerHTML=gridHTML([
+      ['三角指数 (7.8125 ms bin)',fmt(r.triangularIndex,2)],
+      ['Poincaré 椭圆面积',fmt(r.ellipseArea,1)+' ms²'],
+      ['香农熵 (补充指标)',fmt(r.shannonEntropy,3)]
+    ]);
+    $('gridFreq').innerHTML = r.totalPower==null
+      ? '<div class="empty" style="grid-column:1/-1">需要至少 2 分钟连续 RR 数据才能计算频域功率。</div>'
+      : gridHTML([
+          ['VLF (0–0.04 Hz)',fmt(r.vlf,1)+' ms²'], ['LF (0.04–0.15 Hz)',fmt(r.lf,1)+' ms²'],
+          ['HF (0.15–0.40 Hz)',fmt(r.hf,1)+' ms²'], ['Total Power',fmt(r.totalPower,1)+' ms²'],
+          ['LF (n.u.)',fmt(r.lfNu,1)+' n.u.'], ['HF (n.u.)',fmt(r.hfNu,1)+' n.u.'],
+          ['LF / HF',fmt(r.lfHf,2)]
+        ]);
+    drawMonitor();
+    drawDial();
+    if(S.tab==='charts'){ drawRrTrend(c.nn); drawPoincare(c.nn, r.sd1, r.sd2); }
+    if(S.mode==='ble'){
+      const now=Date.now(), sec=S.lastFrameAt?Math.floor((now-S.lastFrameAt)/1000):null;
+      $('diagLine').textContent='通知帧 '+S.frameCount+
+        (sec==null?' · 等待首帧（请确认胸带已佩戴）':sec<=2?' · 实时同步中':' · 中断 '+sec+' 秒，正在尝试恢复');
+      $('btnResub').style.display='inline-block';
+    }else if(S.mode==='demo'){
+      $('diagLine').textContent='通知帧 '+S.frameCount+' · 演示模拟数据';
+      $('btnResub').style.display='none';
+    }else if(S.mode==='import'){
+      $('diagLine').textContent='离线录制导入 · 会话 '+S.offlineId+' · '+S.rrAll.length+' 个 RR/NN';
+      $('btnResub').style.display='none';
+    }else{
+      $('diagLine').textContent='尚未收到心率通知';
+      $('btnResub').style.display='none';
+    }
+  }
+
+  // ---------- 事件 ----------
+  function onPrimary(){
+    if(S.mode==='import'){ toast('已导入离线记录，可直接查看 HRV 指标与导出 CSV；连接设备后可开始实时监测'); return; }
+    if(S.mode!=='ble'&&S.mode!=='demo'){ $('overlay').classList.remove('hidden'); return; }
+    if(!S.recording) startRecording();
+    else if(S.paused) startRecording();
+    else pauseRecording();
+  }
+  function onSecondary(){
+    if(S.recording) finishRecording();
+    else cycleTab();
+  }
+  function cycleTab(){
+    const order=['metrics','charts','export'];
+    setTab(order[(order.indexOf(S.tab)+1)%order.length]);
+  }
+  function setTab(name){
+    S.tab=name;
+    document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+    document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('active',p.id==='pane-'+name));
+    render();
+  }
+  $('btnConnect').onclick=connectBle;
+  $('btnResub').onclick=()=>resubscribeHr(false);
+  $('ovConnect').onclick=connectBle;
+  $('ovDemo').onclick=startDemo;
+  $('btnDemo').onclick=startDemo;
+  $('btnOffline').onclick=()=>location.href='offline.html';
+  $('btnDisconnect').onclick=disconnect;
+  $('btnPrimary').onclick=onPrimary;
+  $('btnSecondary').onclick=onSecondary;
+  $('btnCsvFull').onclick=()=>download(`polar_h10_${stamp()}.csv`,S.csvRows.join('\n'));
+  $('btnCsvWide').onclick=()=>download(`polar_h10_wide_${stamp()}.csv`,buildWideCsv());
+  $('btnCsvRr').onclick=()=>{
+    if(!S.rrAll.length){ toast('暂无 RR 数据'); return; }
+    const lines=['index,rr_ms'];
+    S.rrAll.forEach((v,i)=>lines.push(`${i},${v.toFixed(3)}`));
+    download(`hrv_rr_${stamp()}.csv`,lines.join('\n'));
+  };
+  document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+  document.querySelectorAll('#winSelect button').forEach(b=>b.onclick=()=>{
+    S.winSec=Number(b.dataset.win);
+    document.querySelectorAll('#winSelect button').forEach(x=>x.classList.toggle('active',x===b));
+    drawMonitor();
+  });
+  window.addEventListener('resize',render);
+
+  // ---------- 导入离线录制数据（由 offline.html 跳转） ----------
+  function importOffline(d){
+    if(!d || !Array.isArray(d.samples) || !d.samples.length){ toast('离线记录为空'); return; }
+    clearTraces();
+    S.mode='import'; S.offlineId=d.id||'offline';
+    const raw=d.samples, n=raw.length, end=Date.now(), pts=[];
+    if(d.type==='rr'){
+      let t=end;
+      for(let i=n-1;i>=0;i--){
+        pts.push({t:Math.round(t), rr:raw[i], hr:raw[i]>0?Math.round(60000/raw[i]):null});
+        t-=raw[i];
+      }
+      pts.reverse();
+    }else{
+      const step=(d.interval||1)*1000, start=end-(n-1)*step;
+      for(let i=0;i<n;i++) pts.push({t:Math.round(start+i*step), rr:60000/raw[i], hr:raw[i]});
+    }
+    S.csvRows=['type,timestamp_ms,iso_time,hr_bpm,rr_ms,contact,note'];
+    let hrSum=0, hrCnt=0;
+    for(const p of pts){
+      if(p.hr==null||!Number.isFinite(p.hr)||p.hr<=0) continue;
+      S.chHr.push({t:p.t,v:p.hr}); hrSum+=p.hr; hrCnt++;
+      S.csvRows.push(csvLine('HR',p.t,p.hr,null,null,''));
+      if(Number.isFinite(p.rr)&&p.rr>=300&&p.rr<=2000){
+        S.rrAll.push(p.rr); S.rrTimesAll.push(p.t);
+        S.rrMonitor.push(p.rr); S.lastRrMs=p.rr;
+        S.chRr.push({t:p.t,v:p.rr});
+        S.csvRows.push(csvLine('RR',p.t,p.hr,p.rr.toFixed(3),null,''));
+        const rm=rollingRmssd(), sd=rollingSdnn();
+        if(rm!=null) S.chHrv.push({t:p.t,v:rm});
+        if(sd!=null) S.chSdnn.push({t:p.t,v:sd});
+      }
+    }
+    S.recording=true; S.paused=false;
+    S.startTime=pts.length?pts[0].t:end;
+    S.hrSum=hrSum; S.hrCount=hrCnt; S.rrCount=S.rrAll.length;
+    S.lastHr=S.chHr.length?S.chHr[S.chHr.length-1].v:null; S.hr=S.lastHr; S.pulse=0;
+    S.firstFrameAt=S.startTime; S.lastFrameAt=pts.length?pts[pts.length-1].t:end;
+    $('overlay').classList.add('hidden');
+    render();
+    toast(`已从 H10 导入 ${S.rrAll.length} 个 RR（会话 ${S.offlineId}）`);
+  }
+  try{
+    const pending=sessionStorage.getItem('openhrv_offline_import');
+    if(pending){ sessionStorage.removeItem('openhrv_offline_import'); importOffline(JSON.parse(pending)); }
+  }catch(_){}
+
+  // 启动时显示引导层
+  if(S.mode!=='import'){
+    if(!navigator.bluetooth){
+      $('compatNote').textContent='当前环境未检测到 Web Bluetooth（file:// 或非 Chromium 浏览器）。请运行同目录的「START-WEB.bat」，或用 Chrome / Edge 访问 http://127.0.0.1:8765/index.html。';
+    } else if(location.protocol==='file:'){
+      $('compatNote').textContent='当前以 file:// 打开，浏览器可能禁用蓝牙。请运行「START-WEB.bat」以通过 http://127.0.0.1 访问。';
+    }
+    $('overlay').classList.remove('hidden');
+  }
+  S.tickTimer=setInterval(()=>{
+    if(S.pulse>0) S.pulse=Math.max(0,S.pulse-0.08);
+    drawMonitor();
+  },80);
+  render();
+  // 演示链接：index.html?demo=1（便于分享与截图）
+  if(new URLSearchParams(location.search).get('demo')==='1'){ startDemo(); startRecording(); }
+})();
+</script>
+</body>
+</html>

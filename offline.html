@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>openhrv · H10 离线录制管理</title>
+<style>
+  :root{
+    --bg:#0B0F12; --panel:#12181D; --panel2:#182127; --inset:#0D1317;
+    --border:#2A3942; --border2:#1E2B32;
+    --text:#DCE6EA; --muted:#8A9EA8; --dim:#5B707A;
+    --accent:#3AB8E6; --green:#38D68A; --amber:#E3B34C; --red:#E85C68; --violet:#B08CE8;
+    --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  button,input,select{font-family:inherit;outline:none}
+  button{cursor:pointer;border:0}
+  .wrap{max-width:1180px;margin:0 auto;padding:12px 14px 30px}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:9px 12px;background:var(--panel);border:1px solid var(--border);border-top:2px solid var(--amber);
+    border-radius:2px;margin-bottom:8px}
+  .brand h1{margin:0;font-size:15px;font-weight:700;letter-spacing:1.2px;display:flex;align-items:center;gap:9px}
+  .brand h1 small{font-size:11px;letter-spacing:.3px;font-weight:500;color:var(--muted)}
+  .mon-logo{display:inline-block;padding:2px 7px;border:1px solid var(--amber);border-radius:2px;
+    color:var(--amber);font-family:var(--mono);font-size:11px;letter-spacing:1px;background:#221E14}
+  .brand p{margin:3px 0 0;font-size:10px;color:var(--dim);font-family:var(--mono);letter-spacing:.3px}
+  .top-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .badge{display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border-radius:2px;
+    background:var(--inset);border:1px solid var(--border);font-size:10px;color:var(--muted);font-family:var(--mono)}
+  .dot{width:7px;height:7px;background:var(--dim)}
+  .dot.on{background:var(--green)}
+  .dot.rec{background:var(--red);animation:blink 1.2s infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .btn{padding:8px 13px;border-radius:2px;font-size:11px;font-weight:600;transition:.12s}
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn-primary{background:#1D5268;color:#E4F3F8;border:1px solid var(--accent)}
+  .btn-primary:hover:not(:disabled){background:#256980}
+  .btn-green{background:#1A4836;color:#E4FAF0;border:1px solid var(--green)}
+  .btn-green:hover:not(:disabled){background:#215C45}
+  .btn-amber{background:#45361A;color:#FBEFCF;border:1px solid var(--amber)}
+  .btn-amber:hover:not(:disabled){background:#5A4620}
+  .btn-danger{background:#3A1E24;color:#F5B8C0;border:1px solid var(--red)}
+  .btn-danger:hover:not(:disabled){background:#4E2830}
+  .btn-dark{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
+  .btn-dark:hover:not(:disabled){background:#202D35}
+
+  .spec-bar{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:5px 10px;margin-bottom:8px;background:var(--inset);border:1px solid var(--border2);
+    font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.4px}
+  .spec-bar b{color:var(--muted);font-weight:500}
+
+  .grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(360px,1.15fr);gap:8px;align-items:start}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:2px;padding:12px;margin-bottom:8px}
+  .card h2{margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:.5px;
+    display:flex;align-items:center;justify-content:space-between;color:var(--text);
+    border-bottom:1px solid var(--border2);padding-bottom:7px}
+  .card h2 small{font-size:9px;color:var(--dim);font-weight:400;font-family:var(--mono)}
+  .row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+  .row .btn{flex:1;min-width:100px;text-align:center}
+  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+  .field label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.6px}
+  input[type=text],select{background:var(--inset);border:1px solid var(--border);border-radius:2px;
+    color:var(--text);padding:7px 9px;font-size:12px;font-family:var(--mono)}
+  input[type=text]:focus,select:focus{border-color:var(--accent)}
+  .seg{display:flex;border:1px solid var(--border);border-radius:2px;overflow:hidden}
+  .seg button{flex:1;padding:7px 6px;background:var(--inset);color:var(--dim);font-family:var(--mono);font-size:10px;
+    border-right:1px solid var(--border2)}
+  .seg button:last-child{border-right:0}
+  .seg button.active{background:#1B3440;color:var(--accent)}
+  .status-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:10px}
+  .kv{background:var(--inset);border:1px solid var(--border2);border-radius:2px;padding:7px 9px;font-family:var(--mono)}
+  .kv span{display:block;font-size:9px;color:var(--dim);letter-spacing:.5px}
+  .kv b{display:block;font-size:13px;font-weight:700;color:var(--text);margin-top:3px;word-break:break-all}
+  .log{background:var(--inset);border:1px solid var(--border2);border-radius:2px;padding:8px 10px;
+    font-family:var(--mono);font-size:10px;line-height:1.7;color:var(--muted);
+    max-height:190px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .log .ok{color:var(--green)} .log .err{color:var(--red)} .log .warn{color:var(--amber)} .log .info{color:var(--accent)}
+  .track{height:3px;background:var(--inset);margin-top:8px}
+  .track i{display:block;height:100%;background:var(--accent);width:0%;transition:width .2s}
+
+  .entry{background:var(--inset);border:1px solid var(--border2);border-left:3px solid var(--amber);
+    border-radius:2px;padding:9px 10px;margin-bottom:7px}
+  .entry .head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--mono)}
+  .entry .head b{font-size:12px;color:var(--text);word-break:break-all}
+  .entry .head span{font-size:9px;color:var(--dim);white-space:nowrap}
+  .entry .meta{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:4px}
+  .entry .actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .entry .actions .btn{flex:0 1 auto;padding:6px 10px;font-size:10px}
+  .empty{font-family:var(--mono);font-size:10px;color:var(--dim);padding:14px;text-align:center;
+    border:1px dashed var(--border2);background:var(--inset)}
+  .saved-list{font-family:var(--mono);font-size:10px;background:var(--inset);border:1px solid var(--border2);
+    max-height:170px;overflow:auto}
+  .saved-row{display:flex;justify-content:space-between;gap:8px;padding:5px 9px;border-bottom:1px solid var(--border2);
+    color:var(--text);word-break:break-all}
+  .saved-row:last-child{border-bottom:0}
+  .saved-row span{color:var(--dim);white-space:nowrap}
+  .disclaimer{margin-top:8px;padding:6px 10px;border:1px solid var(--border2);border-radius:2px;
+    background:var(--inset);font-size:9px;color:var(--dim);font-family:var(--mono);line-height:1.7}
+  code{background:var(--inset);padding:1px 4px;border:1px solid var(--border2);color:var(--accent);font-size:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1><span class="mon-logo">OFFLINE</span> H10 SENSOR MEMORY RECORDER <small>机内离线录制 / 下载管理</small></h1>
+      <p>PROTOCOL PSFTP (RFC60 / RFC76) · SINGLE RECORDING SLOT · HR / RR ONLY</p>
+    </div>
+    <div class="top-actions">
+      <span class="badge"><i id="dot" class="dot"></i><span id="connText">未连接</span></span>
+      <button class="btn btn-dark" id="btnOpenFolder">打开下载文件夹</button>
+      <button class="btn btn-dark" id="btnBack">← 返回实时监测</button>
+    </div>
+  </header>
+
+  <div class="spec-bar">
+    <div>
+      <span><b>SERVICE</b> 0000FEEE</span> &nbsp;
+      <span><b>MTU PIPE</b> FB005C51</span> &nbsp;
+      <span><b>FILE</b> /&lt;exerciseId&gt;/SAMPLES.BPB</span>
+    </div>
+    <span id="sysInfo">STATUS: STANDBY</span>
+  </div>
+
+  <div class="grid">
+    <!-- 左：连接与录制控制 -->
+    <div>
+      <div class="card">
+        <h2>01 / 传感器连接 <small id="devMeta">--</small></h2>
+        <div class="row">
+          <button class="btn btn-primary" id="btnConnect">扫描连接 Polar H10</button>
+          <button class="btn btn-dark" id="btnRefreshStatus" disabled>查询录制状态</button>
+        </div>
+        <div class="status-grid">
+          <div class="kv"><span>DEVICE</span><b id="kvDevice">--</b></div>
+          <div class="kv"><span>BATTERY / FW</span><b id="kvBattery">--</b></div>
+          <div class="kv"><span>RECORDING</span><b id="kvRecording">--</b></div>
+          <div class="kv"><span>SESSION ID</span><b id="kvSession">--</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>02 / 机内录制控制 <small>QUERY 14 / 15 / 16</small></h2>
+        <div class="field">
+          <label>采样类型（RR 含完整心搏间期，推荐用于 HRV 分析）</label>
+          <div class="seg" id="segType">
+            <button data-type="rr" class="active">RR 间期（推荐）</button>
+            <button data-type="hr1">HR · 1 s</button>
+            <button data-type="hr5">HR · 5 s</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>SESSION IDENTIFIER（1–64 字符，存于传感器目录名）</label>
+          <input type="text" id="inpId" maxlength="64" />
+        </div>
+        <div class="row">
+          <button class="btn btn-green" id="btnStart" disabled>开始机内录制</button>
+          <button class="btn btn-amber" id="btnStop" disabled>停止机内录制</button>
+        </div>
+        <div class="track"><i id="progBar"></i></div>
+        <p class="disclaimer" style="margin-top:10px">
+          开始录制时会自动向 H10 写入本机时间（设备时钟不可读）。启动后即可关闭页面或远离手机，传感器继续独立记录，最长 +30 小时；<b>仅一个存储槽位</b>，开始新录制前须先下载并删除已存记录（错误 106）。
+        </p>
+      </div>
+
+    </div>
+
+    <!-- 右：已存记录管理与通信日志 -->
+    <div>
+      <div class="card">
+        <h2>03 / 传感器已存记录 <small id="entryInfo">--</small></h2>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn btn-dark" id="btnList" disabled>刷新已存记录列表</button>
+        </div>
+        <div id="entries"><div class="empty">连接后点击「刷新已存记录列表」读取 /&lt;id&gt;/SAMPLES.BPB</div></div>
+        <p class="disclaimer">
+          下载期间请保持胸带佩戴与页面打开（摘下连接器约 45 s 后 BLE 会断开）。<code>SAMPLES.BPB</code> 只存样本序列、不含逐样本绝对时间戳；导出 CSV 时按 SESSION ID 中的 UTC 开始时间（如 <code>openhrv_20270101064213</code>）与 RR 累计间隔还原本地时间戳，自定义 ID 则以下载时刻回推估算并在首行 note 标明。可「下载原始 BPB」「导出 CSV（带时间戳）」「导入实时监测」或「删除 H10 文件」释放单槽位。
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>04 / 通信日志 <small id="logCount">0 lines</small></h2>
+        <div class="log" id="log">等待连接传感器…</div>
+      </div>
+
+      <div class="card">
+        <h2>05 / 项目下载文件夹 <small id="savedInfo">openhrv/downloads</small></h2>
+        <div class="row" style="margin-bottom:8px">
+          <button class="btn btn-dark" id="btnRefreshSaved">刷新文件列表</button>
+          <button class="btn btn-dark" id="btnOpenFolder2">在资源管理器中打开</button>
+        </div>
+        <div class="saved-list" id="savedList"><div class="empty">尚未检测到本地服务（请通过 START-WEB.bat 启动）</div></div>
+        <p class="disclaimer">
+          下载 H10 文件与导出 CSV 时会自动写入项目文件夹 <code>openhrv\downloads</code>，同时保留浏览器下载副本；<code>SAMPLES.BPB</code> 为传感器原始二进制文件，CSV 含还原后的时间戳。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    <span>openhrv · OFFLINE RECORDER · PSFTP PROTOCOL IMPLEMENTATION</span>
+    <span>本工具用于运动训练与 HRV 数据分析，非医疗器械，不用于临床诊断。</span>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const PSFTP_SERVICE = '0000feee-0000-1000-8000-00805f9b34fb';
+  const PSFTP_MTU     = 'fb005c51-02e7-f387-1cad-8acd2d8df0c8';
+  const BATTERY_SVC   = 'battery_service';
+  const BATTERY_CHAR  = 'battery_level';
+  const DIS_SVC       = '0000180a-0000-1000-8000-00805f9b34fb';
+  const FW_CHAR       = '00002a26-0000-1000-8000-00805f9b34fb';
+  const HR_SERVICE    = 'heart_rate';
+  const AIR_SIZE      = 20;
+  const TIMEOUT_MS    = 90000;
+
+  const Q = { SET_LOCAL_TIME:3, START_RECORDING:14, STOP_RECORDING:15, RECORDING_STATUS:16 };
+  const OP = { GET:0, PUT:1, MERGE:2, REMOVE:3 };
+  const ERR = {
+    0:'成功', 100:'主机错误', 101:'无效命令', 102:'无效参数', 103:'无此文件/目录',
+    104:'目录已存在', 105:'文件已存在', 106:'不允许（单槽位已占用或当前未在录制）',
+    108:'超时', 200:'设备错误', 201:'未实现', 202:'系统忙', 203:'内容无效',
+    204:'校验失败', 205:'存储已满', 206:'前置条件不满足', 207:'缓冲区不足',
+    208:'等待空闲', 209:'电量过低', 303:'数据包丢失'
+  };
+
+  const S = {
+    device:null, mtu:null, queue:[], waiter:null, busy:Promise.resolve(),
+    type:'rr', connected:false, samples:null, entries:[]
+  };
+  const $ = id => document.getElementById(id);
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const hex = b => Array.from(b, x => x.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+  const bytes = str => new Uint8Array(str.trim().split(/\s+/).map(x => parseInt(x,16)));
+  const concat = (...a) => { const n=a.reduce((s,x)=>s+x.length,0), o=new Uint8Array(n); let p=0; for(const x of a){o.set(x,p);p+=x.length;} return o; };
+  function log(msg, cls=''){
+    const el=$('log');
+    const line=document.createElement('div');
+    if(cls) line.className=cls;
+    const t=new Date().toTimeString().slice(0,8);
+    line.textContent=`[${t}] ${msg}`;
+    el.appendChild(line);
+    while(el.children.length>200) el.removeChild(el.firstChild);
+    el.scrollTop=el.scrollHeight;
+    $('logCount').textContent=el.children.length+' lines';
+  }
+  function errText(e){
+    const id=e && e.errorId;
+    return id!=null ? `PFTP ${id}: ${ERR[id]||'未知错误'}` : (e && e.message || String(e));
+  }
+
+  // ---------- 时间戳还原与 CSV ----------
+  const pad2=n=>String(n).padStart(2,'0');
+  function isoTime(ms){
+    const d=new Date(ms), off=-d.getTimezoneOffset(), a=Math.abs(off);
+    const tz=(off>=0?'+':'-')+pad2(Math.floor(a/60))+':'+pad2(a%60);
+    return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())} `+
+           `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.`+
+           `${String(d.getMilliseconds()).padStart(3,'0')}${tz}`;
+  }
+  //默认 SESSION ID = openhrv_YYYYMMDDHHmmss（UTC），据此还原绝对时间轴
+  function parseSessionStart(id){
+    const m=String(id||'').match(/(?:^|_)(\d{14})(?:_|$)/);
+    if(!m) return null;
+    const s=m[1], y=+s.slice(0,4), mo=+s.slice(4,6), d=+s.slice(6,8),
+          H=+s.slice(8,10), M=+s.slice(10,12), S=+s.slice(12,14);
+    if(y<2020||y>2100||mo<1||mo>12||d<1||d>31||H>23||M>59||S>59) return null;
+    return Date.UTC(y,mo-1,d,H,M,S);
+  }
+  function buildTimeline(e){
+    const d=e.data, n=d.samples.length;
+    let dur=0;
+    if(d.type==='rr') for(const v of d.rr) dur+=v;
+    else dur=(n-1)*(d.interval||1)*1000;
+    const sidStart=parseSessionStart(e.id);
+    const origin=sidStart!=null ? sidStart : Date.now()-dur;
+    const src=sidStart!=null ? 'session_id_utc' : 'estimated_from_download';
+    const rows=[];
+    if(d.type==='rr'){
+      let t=origin;
+      for(const v of d.rr){
+        t+=v;
+        rows.push({t:Math.round(t),type:'RR',hr:v>0?Math.round(60000/v):null,rr:v});
+      }
+    }else{
+      const step=(d.interval||1)*1000;
+      for(let i=0;i<d.hr.length;i++)
+        rows.push({t:Math.round(origin+i*step),type:'HR',hr:d.hr[i],rr:null});
+    }
+    return {rows,origin,src,dur};
+  }
+  function csvOf(e){
+    const tl=buildTimeline(e);
+    const lines=['type,timestamp_ms,iso_time,hr_bpm,rr_ms,contact,note'];
+    tl.rows.forEach((r,i)=>{
+      const note=i===0 ? ('time_origin='+tl.src+(e.id?';session='+String(e.id).replace(/,/g,'_'):'')) : '';
+      lines.push([r.type,r.t,isoTime(r.t),r.hr??'',r.rr!=null?Number(r.rr).toFixed(3):'','',note].join(','));
+    });
+    return {text:lines.join('\r\n'),tl};
+  }
+
+  // ---------- Protobuf 最小编解码（wire 0 varint / wire 2 length-delimited） ----------
+  function encodeVarint(v){
+    let n=BigInt(Math.max(0,Math.trunc(v))), out=[];
+    while(n>=128n){ out.push(Number(n & 127n)|0x80); n >>= 7n; }
+    out.push(Number(n)); return out;
+  }
+  function decodeVarint(b,p){
+    let r=0n,shift=0n;
+    while(p<b.length){ const c=b[p++]; r |= BigInt(c&0x7f)<<shift; if(!(c&0x80)) return [r,p]; shift+=7n; }
+    throw new Error('protobuf varint 不完整');
+  }
+  const pbVarint=(f,v)=>[...encodeVarint((f<<3)|0), ...encodeVarint(v)];
+  const pbBytes=(f,b)=>[...encodeVarint((f<<3)|2), ...encodeVarint(b.length), ...b];
+  const pbString=(f,s)=>pbBytes(f,enc.encode(s));
+  function pbFields(b){
+    const out=[]; let p=0;
+    while(p<b.length){
+      const [tag,p2]=decodeVarint(b,p); p=p2;
+      const field=Number(tag>>3n), wire=Number(tag&7n);
+      if(wire===0){ const [v,p3]=decodeVarint(b,p); p=p3; out.push({field,wire,val:Number(v)}); }
+      else if(wire===2){
+        const [len,p3]=decodeVarint(b,p); p=p3;
+        const n=Number(len); out.push({field,wire,val:b.slice(p,p+n)}); p+=n;
+      } else throw new Error('不支持的 protobuf wire type: '+wire);
+    }
+    return out;
+  }
+  function unpackVarints(b){
+    const out=[]; let p=0;
+    while(p<b.length){ const [v,p2]=decodeVarint(b,p); p=p2; out.push(Number(v)); }
+    return out;
+  }
+  // 示例校验（真实抓包）：START_RECORDING HR@1s "tracer-session"
+  // 0E 80 08 01 12 02 18 01 1A 0E 74 72 61 63 65 72 2D 73 65 73 73 69 6F 6E
+  function pbSetLocalTime(d=new Date()){
+    const date=[...pbVarint(1,d.getFullYear()), ...pbVarint(2,d.getMonth()+1), ...pbVarint(3,d.getDate())];
+    const time=[...pbVarint(1,d.getHours()), ...pbVarint(2,d.getMinutes()),
+                ...pbVarint(3,d.getSeconds()), ...pbVarint(4,d.getMilliseconds())];
+    return new Uint8Array([...pbBytes(1,date), ...pbBytes(2,time), ...pbVarint(3,-d.getTimezoneOffset())]);
+  }
+  function pbStartRecording(id,type){
+    const sampleType = type==='rr' ? 16 : 1;
+    const interval   = (type==='hr5' || type==='rr') ? 5 : 1; // RR 模式下设备忽略 interval，按抓包填 5
+    const dur=[...pbVarint(3,interval)]; // PbDuration.seconds = field 3
+    return new Uint8Array([...pbVarint(1,sampleType), ...pbBytes(2,dur), ...pbString(3,id)]);
+  }
+  const pbOperation=(cmd,path)=>new Uint8Array([...pbVarint(1,cmd), ...pbString(2,path)]);
+  const envelopeQuery=(id,params)=>concat(new Uint8Array([id&0xff, ((id>>8)&0x7f)|0x80]), params||new Uint8Array(0));
+  const envelopeRequest=(header,data)=>concat(new Uint8Array([header.length&0xff,(header.length>>8)&0x7f]), header, data||new Uint8Array(0));
+  function decodeSamples(b){
+    let interval=0, hr=[], rr=[];
+    for(const f of pbFields(b)){
+      if(f.field===1){ for(const s of pbFields(f.val)) if(s.field===3) interval=s.val; }
+      else if(f.field===2) hr=unpackVarints(f.val); // heart_rate_samples packed uint32
+      else if(f.field===28){ for(const s of pbFields(f.val)) if(s.field===1) rr=unpackVarints(s.val); } // rr_samples.rr_intervals
+    }
+    return {interval, hr, rr, type:rr.length?'rr':'hr', samples:rr.length?rr:hr};
+  }
+
+  // ---------- RFC76 分包与重组 ----------
+  function buildPackets(stream, air=AIR_SIZE){
+    const max=air-1, out=[]; let off=0, seq=0, next=0;
+    do{
+      const rest=stream.length-off, more=rest>max, take=more?max:rest;
+      const pkt=new Uint8Array(1+take);
+      pkt[0]=next | (more?0x06:0x02) | ((seq & 0x0f)<<4);
+      pkt.set(stream.subarray(off,off+take),1);
+      out.push(pkt); off+=take; seq=(seq+1)&0x0f; next=1;
+    }while(off<stream.length);
+    return out;
+  }
+  class Reassembler{
+    constructor(){ this.seq=0; this.next=0; this.chunks=[]; }
+    push(pkt){
+      if(pkt.length<1) throw new Error('空 RFC76 包');
+      const b0=pkt[0], next=b0&1, status=(b0>>1)&3, seq=(b0>>4)&0x0f;
+      if(seq!==this.seq) { const e=new Error('数据包丢失 seq '+this.seq+' -> '+seq); e.errorId=303; throw e; }
+      this.seq=(this.seq+1)&0x0f;
+      if(next!==this.next) throw new Error('PSFTP 流不同步');
+      this.next=1;
+      if(status===0){
+        const code=pkt.length>2 ? (pkt[1]|(pkt[2]<<8)) : 0;
+        if(code){ const e=new Error(ERR[code]||'PFTP '+code); e.errorId=code; throw e; }
+        return {body:concat(...this.chunks)};
+      }
+      if(status===3){ this.chunks.push(pkt.slice(1)); return null; }
+      if(status===1){ this.chunks.push(pkt.slice(1)); return {body:concat(...this.chunks)}; }
+      throw new Error('未知 RFC76 状态 '+status);
+    }
+  }
+  function pushNotification(v){
+    const b=new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
+    if(S.waiter){ const w=S.waiter; S.waiter=null; w(b); }
+    else S.queue.push(b);
+  }
+  function nextPacket(){
+    if(S.queue.length) return Promise.resolve(S.queue.shift());
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{ if(S.waiter){ S.waiter=null; reject(new Error('PSFTP 响应超时')); } },TIMEOUT_MS);
+      S.waiter=b=>{ clearTimeout(timer); resolve(b); };
+    });
+  }
+  async function transact(stream, onProgress){
+    if(!S.mtu) throw new Error('未连接 PSFTP 服务');
+    S.queue=[];
+    const run=async()=>{
+      for(const pkt of buildPackets(stream)){
+        if(S.mtu.writeValueWithoutResponse) await S.mtu.writeValueWithoutResponse(pkt);
+        else await S.mtu.writeValue(pkt);
+      }
+      const re=new Reassembler(); let got=0;
+      while(true){
+        const pkt=await nextPacket();
+        got+=Math.max(0,pkt.length-1);
+        if(onProgress) onProgress(got);
+        const done=re.push(pkt);
+        if(done) return done.body;
+      }
+    };
+    const task=S.busy.then(run,run);
+    S.busy=task.catch(()=>{});
+    return task;
+  }
+  const psftpQuery=(id,params)=>transact(envelopeQuery(id,params));
+  const psftpRequest=(cmd,path,progress)=>transact(envelopeRequest(pbOperation(cmd,path)),progress);
+
+  // ---------- 设备连接与高层操作 ----------
+  async function connect(){
+    if(!navigator.bluetooth){ log('当前浏览器不支持 Web Bluetooth，请使用 Chrome / Edge 并通过 127.0.0.1 打开','err'); return; }
+    try{
+      log('正在唤起蓝牙设备选择器…');
+      const device=await navigator.bluetooth.requestDevice({
+        filters:[{services:[HR_SERVICE]}],
+        optionalServices:[PSFTP_SERVICE, BATTERY_SVC, DIS_SVC]
+      });
+      S.device=device;
+      device.addEventListener('gattserverdisconnected',onDisconnect);
+      const srv=await device.gatt.connect();
+      const pSvc=await srv.getPrimaryService(PSFTP_SERVICE);
+      const mtu=await pSvc.getCharacteristic(PSFTP_MTU);
+      mtu.addEventListener('characteristicvaluechanged',e=>pushNotification(e.target.value));
+      await mtu.startNotifications();
+      S.mtu=mtu; S.connected=true;
+      $('btnConnect').disabled=true;
+      ['btnRefreshStatus','btnStart','btnStop','btnList'].forEach(id=>$(id).disabled=false);
+      $('dot').className='dot on';
+      $('connText').textContent='已连接 · '+ (device.name||'Polar H10');
+      $('kvDevice').textContent=device.name||'Polar H10';
+      log('GATT 已连接，PSFTP MTU 通道通知已开启','ok');
+      // 读取电量与固件
+      try{
+        const b=await (await srv.getPrimaryService(BATTERY_SVC)).getCharacteristic(BATTERY_CHAR);
+        const v=await b.readValue();
+        $('kvBattery').textContent=v.getUint8(0)+'%';
+      }catch(_){ $('kvBattery').textContent='--'; }
+      try{
+        const d=await (await srv.getPrimaryService(DIS_SVC)).getCharacteristic(FW_CHAR);
+        const v=await d.readValue();
+        const fw=dec.decode(new Uint8Array(v.buffer,v.byteOffset,v.byteLength));
+        $('devMeta').textContent='FW '+fw;
+      }catch(_){}
+      await syncTime();
+      await refreshStatus();
+      await listEntries();
+    }catch(e){
+      if(e && e.name!=='NotFoundError') log('连接失败：'+(e.message||e),'err');
+      else log('已取消设备选择','warn');
+    }
+  }
+  async function syncTime(){
+    try{
+      await psftpQuery(Q.SET_LOCAL_TIME,pbSetLocalTime(new Date()));
+      log('已写入设备本地时间（UTC 偏移 '+(-new Date().getTimezoneOffset())+' min）','ok');
+    }catch(e){ log('写入设备时间失败：'+errText(e),'warn'); }
+  }
+  function onDisconnect(){
+    S.connected=false; S.mtu=null; S.queue=[];
+    if(S.waiter){ const w=S.waiter; S.waiter=null; w(new Uint8Array([0,0,0])); }
+    $('dot').className='dot';
+    $('connText').textContent='连接已断开';
+    $('btnConnect').disabled=false;
+    ['btnRefreshStatus','btnStart','btnStop','btnList'].forEach(id=>$(id).disabled=true);
+    log('BLE 连接已断开','warn');
+    $('sysInfo').textContent='STATUS: DISCONNECTED';
+  }
+  async function refreshStatus(){
+    try{
+      const body=await psftpQuery(Q.RECORDING_STATUS);
+      let on=false, id='';
+      for(const f of pbFields(body)){
+        if(f.field===1) on=!!f.val;
+        else if(f.field===2) id=dec.decode(f.val);
+      }
+      $('kvRecording').textContent=on?'RECORDING':'IDLE';
+      $('kvRecording').style.color=on?'var(--red)':'var(--green)';
+      $('kvSession').textContent=id||'--';
+      $('sysInfo').textContent='STATUS: '+(on?'RECORDING':'IDLE / SLOT '+((id||'-')!=='-'?'OCCUPIED':'EMPTY'));
+      log('录制状态：'+(on?'正在录制':'空闲')+(id?' · 会话 '+id:''),'info');
+      return {on,id};
+    }catch(e){ log('查询状态失败：'+errText(e),'err'); return null; }
+  }
+  async function startRecording(){
+    const id=$('inpId').value.trim();
+    if(!id || id.length>64){ log('会话 ID 须为 1–64 字符','err'); return; }
+    try{
+      await syncTime();
+      await psftpQuery(Q.START_RECORDING,pbStartRecording(id,S.type));
+      log('已启动机内录制：'+id+' · '+(S.type==='rr'?'RR 间期':S.type==='hr5'?'HR 5s':'HR 1s'),'ok');
+      $('sysInfo').textContent='STATUS: RECORDING / '+id;
+      await refreshStatus();
+    }catch(e){ log('启动录制失败：'+errText(e),'err'); }
+  }
+  async function stopRecording(){
+    try{
+      await psftpQuery(Q.STOP_RECORDING);
+      log('已停止机内录制（数据保留在传感器中，需下载后清空槽位）','ok');
+      $('sysInfo').textContent='STATUS: STOPPED / DOWNLOAD PENDING';
+      await refreshStatus();
+      await listEntries();
+    }catch(e){ log('停止录制失败：'+errText(e),'err'); }
+  }
+  async function listEntries(){
+    try{
+      const found=[];
+      async function walk(path,depth){
+        if(depth>3) return;
+        let body;
+        try{ body=await psftpRequest(OP.GET,path); }
+        catch(e){ if(e.errorId===103) return; throw e; }
+        for(const f of pbFields(body)){
+          if(f.field!==1) continue;
+          let name='', size=0;
+          for(const s of pbFields(f.val)){
+            if(s.field===1) name=dec.decode(s.val);
+            else if(s.field===2) size=s.val;
+          }
+          if(name.endsWith('/')) await walk(path+name,depth+1);
+          else if(name==='SAMPLES.BPB'){
+            const parts=path.split('/').filter(Boolean);
+            found.push({path:path+name, id:parts[0]||path, size});
+          }
+        }
+      }
+      await walk('/');
+      S.entries=found;
+      $('entryInfo').textContent=found.length+' 个文件';
+      renderEntries();
+      log('已存记录：'+(found.length?found.map(x=>x.path).join(', '):'无'),'info');
+    }catch(e){ log('列出文件失败：'+errText(e),'err'); }
+  }
+  function b64(u8){
+    let s='', chunk=0x8000;
+    for(let i=0;i<u8.length;i+=chunk) s+=String.fromCharCode.apply(null,u8.subarray(i,i+chunk));
+    return btoa(s);
+  }
+  async function saveToProject(name,bytes){
+    try{
+      const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({name,data:b64(bytes)})});
+      const j=await r.json();
+      if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+      log('已保存到项目文件夹：'+j.name+' ('+j.size+' bytes)','ok');
+      refreshSaved();
+      return j;
+    }catch(err){ log('未写入项目文件夹（请通过 START-WEB.bat 启动）：'+errText(err),'warn'); return null; }
+  }
+  function downloadBrowser(name,bytes){
+    const blob=new Blob([bytes],{type:name.endsWith('.csv')?'text/csv;charset=utf-8':'application/octet-stream'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  }
+  async function exportEntry(e){
+    if(!e.data) return;
+    const {text,tl}=csvOf(e);
+    const name=`openhrv_offline_${e.id}_${e.data.type}.csv`;
+    const bytes=enc.encode('\uFEFF'+text);
+    await saveToProject(name,bytes);
+    downloadBrowser(name,bytes);
+    log(`CSV 已导出 ${tl.rows.length} 行 · 时间基准 ${isoTime(tl.origin)} · ${tl.src}`,'ok');
+  }
+  async function refreshSaved(){
+    try{
+      const r=await fetch('/api/downloads'); const j=await r.json();
+      if(!r.ok||!j.ok) throw new Error('HTTP '+r.status);
+      $('savedInfo').textContent=j.files.length+' 个文件';
+      const box=$('savedList'); box.innerHTML='';
+      if(!j.files.length){ box.innerHTML='<div class="empty">项目下载文件夹为空</div>'; return; }
+      for(const f of j.files){
+        const row=document.createElement('div'); row.className='saved-row';
+        const b=document.createElement('b'); b.textContent=f.name;
+        const s=document.createElement('span'); s.textContent=f.size+' B · '+f.mtime;
+        row.append(b,s); box.appendChild(row);
+      }
+    }catch(_){ $('savedList').innerHTML='<div class="empty">未检测到本地服务，请通过 START-WEB.bat 启动</div>'; }
+  }
+  async function openFolder(){
+    try{ const r=await fetch('/api/open-downloads'); const j=await r.json(); if(!r.ok||!j.ok) throw new Error(); }
+    catch(_){ log('无法打开文件夹：请通过 START-WEB.bat 启动本地服务','warn'); }
+  }
+  function renderEntries(){
+    const box=$('entries'); box.innerHTML='';
+    if(!S.entries.length){
+      box.innerHTML='<div class="empty">传感器内暂无 SAMPLES.BPB 记录</div>'; return;
+    }
+    for(const e of S.entries){
+      const item=document.createElement('div'); item.className='entry';
+      const head=document.createElement('div'); head.className='head';
+      head.innerHTML=`<b>${e.path}</b><span>${e.size} bytes</span>`;
+      const meta=document.createElement('div'); meta.className='meta';
+      meta.textContent='等待从 H10 下载…';
+      const acts=document.createElement('div'); acts.className='actions';
+      const bRaw=document.createElement('button'); bRaw.className='btn btn-dark'; bRaw.textContent='下载原始 BPB';
+      const bFetch=document.createElement('button'); bFetch.className='btn btn-primary'; bFetch.textContent='下载并解析';
+      const bImport=document.createElement('button'); bImport.className='btn btn-green'; bImport.textContent='导入实时监测';
+      const bCsv=document.createElement('button'); bCsv.className='btn btn-dark'; bCsv.textContent='导出 CSV（带时间戳）';
+      const bDel=document.createElement('button'); bDel.className='btn btn-danger'; bDel.textContent='删除 H10 文件';
+      bImport.disabled=true; bCsv.disabled=true;
+      const progress=got=>{
+        $('progBar').style.width=Math.min(100, e.size?got/e.size*100:0)+'%';
+        meta.textContent=`接收中 ${got} / ${e.size||'?'} bytes`;
+      };
+      bRaw.onclick=async()=>{
+        bRaw.disabled=true; meta.textContent='正在读取原始文件…';
+        try{
+          const raw=await psftpRequest(OP.GET,e.path,progress);
+          const name=`${e.id}_SAMPLES.BPB`;
+          await saveToProject(name,raw);
+          downloadBrowser(name,raw);
+          meta.textContent=`原始文件 ${raw.length} bytes 已保存至 openhrv\\downloads\\${name}`;
+          log(`已下载 H10 原始文件 ${e.path} (${raw.length} bytes)`,'ok');
+        }catch(err){ meta.textContent='下载失败：'+errText(err); log('下载失败：'+errText(err),'err'); }
+        finally{ bRaw.disabled=false; }
+      };
+      bFetch.onclick=async()=>{
+        bFetch.disabled=true; meta.textContent='正在读取…';
+        try{
+          const raw=await psftpRequest(OP.GET,e.path,progress);
+          const data=decodeSamples(raw);
+          e.data=data; e.raw=raw;
+          const name=`${e.id}_SAMPLES.BPB`;
+          const {text,tl}=csvOf(e);
+          const csvBytes=enc.encode('\uFEFF'+text);
+          await saveToProject(name,raw);
+          await saveToProject(`openhrv_offline_${e.id}_${data.type}.csv`,csvBytes);
+          meta.textContent=`类型 ${data.type.toUpperCase()} · ${data.samples.length} 个样本 · 间隔 ${data.interval||'?'}s · 约 ${(tl.dur/1000).toFixed(1)} 秒 · 时间基准 ${isoTime(tl.origin)} (${tl.src})`;
+          bImport.disabled=false; bCsv.disabled=false;
+          log(`已下载并解析 ${e.path}：${data.samples.length} 个 ${data.type} 样本，CSV ${tl.rows.length} 行`,'ok');
+        }catch(err){ meta.textContent='下载失败：'+errText(err); log('下载失败：'+errText(err),'err'); }
+        finally{ bFetch.disabled=false; }
+      };
+      bImport.onclick=()=>{
+        if(!e.data) return;
+        sessionStorage.setItem('openhrv_offline_import',JSON.stringify({
+          type:e.data.type, samples:e.data.samples, interval:e.data.interval, id:e.id,
+          importedAt:Date.now()
+        }));
+        location.href='index.html';
+      };
+      bCsv.onclick=()=>exportEntry(e);
+      bDel.onclick=async()=>{
+        if(!confirm('确定删除 H10 传感器中的 '+e.path+'？删除后不可恢复，将释放单槽位。项目文件夹已保存的副本不受影响。')) return;
+        try{
+          await psftpRequest(OP.REMOVE,e.path);
+          log('已删除 H10 文件 '+e.path,'ok');
+          S.entries=S.entries.filter(x=>x!==e);
+          renderEntries();
+          $('progBar').style.width='0%';
+          await refreshStatus();
+        }catch(err){ log('删除失败：'+errText(err),'err'); }
+      };
+      acts.append(bRaw,bFetch,bImport,bCsv,bDel);
+      item.append(head,meta,acts);
+      box.appendChild(item);
+    }
+  }
+
+  // ---------- 事件 ----------
+  $('btnConnect').onclick=connect;
+  $('btnBack').onclick=()=>location.href='index.html';
+  $('btnRefreshStatus').onclick=refreshStatus;
+  $('btnStart').onclick=startRecording;
+  $('btnStop').onclick=stopRecording;
+  $('btnList').onclick=listEntries;
+  $('btnOpenFolder').onclick=openFolder;
+  $('btnOpenFolder2').onclick=openFolder;
+  $('btnRefreshSaved').onclick=refreshSaved;
+  refreshSaved();
+  const defaultId=()=>'openhrv_'+new Date().toISOString().replace(/[-:T.Z]/g,'').slice(0,14);
+  $('inpId').value=defaultId();
+  document.querySelectorAll('#segType button').forEach(b=>b.onclick=()=>{
+    S.type=b.dataset.type;
+    document.querySelectorAll('#segType button').forEach(x=>x.classList.toggle('active',x===b));
+    $('inpId').value=defaultId();
+  });
+  if(!navigator.bluetooth) log('当前环境未检测到 Web Bluetooth（需 Chrome / Edge + http://127.0.0.1 或 HTTPS）','warn');
+})();
+</script>
+</body>
+</html>
