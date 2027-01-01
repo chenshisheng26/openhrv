@@ -2,8 +2,6 @@
 
 浏览器直连 Polar H10 的工业记录仪风格心率 / RR / HRV 采集工具。无需安装 APK、无需账号、不上传云端；同时支持 H10 机内离线录制与带时间戳的 CSV 导出。
 
-> 本仓库仅包含**网页版**。Android Kotlin 工程与宣传素材不包含在此仓库中。
-
 ## 功能特性
 
 - **Web Bluetooth 实时采集**：读取 `heart_rate_measurement`（HR 与 RR 间期）、电池电量；带 CCCD 显式订阅、通知看门狗、断线自动重连与 `signal_gap` 时间轴空档标记。
